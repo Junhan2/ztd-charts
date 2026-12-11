@@ -278,7 +278,7 @@ describe("waffle shape arc", () => {
     const spec: ChartSpec = { type: "waffle", data: seatSample, encoding: { label: "ticket", value: "seats" }, options: { shape: "arc" } };
     expect(autoLegend(spec, seatSample, "en-US").map((x) => x.shape)).toEqual(["circle", "circle", "circle", "circle"]);
     expect(autoLegend({ ...spec, options: {} }, seatSample, "en-US").map((x) => x.shape)).toEqual([undefined, undefined, undefined, undefined]);
-    expect(renderSpecToSVG({ ...spec, card: { title: "t", legend: "auto" } }, { width: 390, theme: "dark" })).toMatch(/rx="4.5"/);
+    expect(renderSpecToSVG({ ...spec, card: { title: "t", legend: "auto" } }, { width: 390, theme: "dark" })).toMatch(/width="14" height="14" rx="7"/);
   });
 });
 

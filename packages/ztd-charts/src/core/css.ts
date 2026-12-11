@@ -27,9 +27,9 @@ export const baseCss = `
 
 /**
  * Charts with very many cells (waffle, calendar) run their entrance as a CSS animation, so React does no work per frame.
- * With fill-mode backwards, the opacity attribute (hover dimming) applies as is once it ends.
+ * With fill-mode backwards, the opacity attribute (hover dimming) applies as is once it ends. The "spike" keyframes are written by the symbol map, the only chart that uses them
  */
-export function cssEntrance(enabled: boolean, waiting: boolean, kind: "pop" | "fade", delay: number, duration: number): Record<string, string | number> | undefined {
+export function cssEntrance(enabled: boolean, waiting: boolean, kind: "pop" | "fade" | "spike", delay: number, duration: number): Record<string, string | number> | undefined {
   if (!enabled) return undefined;
   if (waiting) return { opacity: 0 };
   return { animation: `ztd-${kind} ${Math.round(duration)}ms cubic-bezier(.22,.9,.3,1) ${Math.round(delay)}ms backwards` };

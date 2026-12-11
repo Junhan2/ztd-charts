@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { fileURLToPath } from "node:url";
 import { CHARTS, commonOptionsIn, downloadFields, FACET_TYPES, findGroup, findLevel, getChartDef, localizeDef, schemaForIn, specLocale, specSchemaIn, specTemplate, suggestCharts, validateSpec, variantsIn, type ChartDef, type ChartSpec, type JSONSchema, type Suggestion, type ValidationResult, TYPE_ALIASES } from "ztd-charts/spec";
-import { inlineRows, normalizeData, parseCSV } from "ztd-charts/spec";
+import { inlineRows, issueText, normalizeData, parseCSV } from "ztd-charts/spec";
 import { langOf, mapExportName, renderSpecToHTML, renderSpecToSVG, resolveDef, resolveSpecData, specMapName } from "ztd-charts/server";
 import { CLI_TEXT, type CliText } from "./messages";
 
@@ -326,7 +326,7 @@ export async function fetchUrl(url: string, locale?: string, opts: FetchOptions 
 
 /** Spec errors, one per line */
 function specError(v: ValidationResult): Error {
-  return new Error(v.errors.map((e) => `${e.path}: ${e.message}`).join("\n"));
+  return new Error(v.errors.map(issueText).join("\n"));
 }
 
 /**

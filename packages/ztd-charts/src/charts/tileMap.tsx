@@ -54,6 +54,8 @@ export interface TileMapProps<T = Row> extends BaseChartProps<T> {
   colorReverse?: boolean;
   /** Number of color steps (2 to 12). Default 5 */
   colorSteps?: number;
+  /** "heat" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). Default "accent" (the accent colour at different strengths) */
+  colorScale?: "accent" | "heat";
   /**
    * Language of region names on the built-in Korean grids. "auto" uses Korean ("서울") when any region value matched to a tile contains Hangul, otherwise the locale's language.
    * Tiles, tooltips, screen reader sentences and the table all follow it. Numbers and other text follow locale, and custom grids use their own label. Default "auto"
@@ -147,7 +149,7 @@ export function TileMap<T = Row>(props: TileMapProps<T>) {
   /** When all values are equal there is no largest or smallest: the "max" and "min" highlights and the highest and lowest in the description are not used */
   const flat = n > 0 && mx === mn;
 
-  const scale = useMemo(() => colorScaleOf(props.colorReverse, undefined, props.colorSteps ?? 5), [props.colorReverse, props.colorSteps]);
+  const scale = useMemo(() => colorScaleOf(props.colorReverse, undefined, props.colorSteps ?? 5, props.colorScale), [props.colorReverse, props.colorSteps, props.colorScale]);
   const steps = scale.steps ?? 5;
 
   const hiSet = useMemo(() => {
@@ -223,7 +225,7 @@ export function TileMap<T = Row>(props: TileMapProps<T>) {
   const m = useMotion(marks, c.motion);
 
   const fv = c.fv;
-  // With no tile that has a value there are no items: only empty tiles are drawn, and the description is ChartFrame's "No data."
+  // With no tile that has a value there are no items, so ChartFrame shows its "No data." in place of the empty tiles
   const listed = useMemo(() => (n ? order : []), [order, n]);
   const events: ChartEvent<T>[] = useMemo(
     () =>
@@ -248,7 +250,7 @@ export function TileMap<T = Row>(props: TileMapProps<T>) {
       x: b.x + b.w / 2,
       y: b.y,
       title: activeTile.label,
-      rows: activeTile.rank ? [{ label: c.t.value, value: fv(activeTile.value), color: p.paint("accent") }, { label: msg.rankLabel, value: msg.rank(activeTile.rank, n), strong: false }] : [{ label: c.t.value, value: msg.noData, strong: false }],
+      rows: activeTile.rank ? [{ label: c.t.value, value: fv(activeTile.value), color: (scale.heat && looks[activeTile.i].sw?.raw) || p.paint("accent") }, { label: msg.rankLabel, value: msg.rank(activeTile.rank, n), strong: false }] : [{ label: c.t.value, value: msg.noData, strong: false }],
     };
   }
 
@@ -266,6 +268,7 @@ export function TileMap<T = Row>(props: TileMapProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface={false}
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={desc}

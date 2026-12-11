@@ -35,6 +35,8 @@ export interface DumbbellChartProps<T = Row> extends BaseChartProps<T> {
   sort?: boolean;
   /** Include 0 in the axis. Default false */
   zero?: boolean;
+  /** Draw each row as an arrow from the start value to the end value, in place of two dots. Default false */
+  arrow?: boolean;
 }
 
 interface Bell<T> {
@@ -71,7 +73,11 @@ export function DumbbellChart<T = Row>(props: DumbbellChartProps<T>) {
   const top = 22;
   const bottom = 18;
   const valPad = Math.max(...rows.map((r) => textWidth(c.fmt(r.b), 11, 800)), 10) + 14;
-  const x = scaleLinear(dom, [labelW + 10, W - valPad]);
+  const arrow = props.arrow;
+  const strong = p.paint("neutralStrong");
+  // A falling row's value sits left of its end mark (dot or arrow head), so the plot leaves room for it there and it never covers the row names
+  const fallPad = c.showLabels ? Math.max(0, ...rows.map((r) => (r.b < r.a ? textWidth(c.fmt(r.b), 11, 800) + 8 : 0))) : 0;
+  const x = scaleLinear(dom, [labelW + 10 + fallPad, W - valPad]);
   const band = (H - top - bottom) / Math.max(1, rows.length);
   const yOf = (k: number) => top + band * k + band / 2;
 
@@ -86,11 +92,13 @@ export function DumbbellChart<T = Row>(props: DumbbellChartProps<T>) {
   let tip: TooltipData | null = null;
   if (c.active !== null && rows[c.active]) {
     const r = rows[c.active];
-    tip = { x: x(Math.max(r.a, r.b)), y: yOf(c.active) - 6, title: r.label, rows: [{ label: names[0], value: c.fv(r.a), color: p.paint("neutralStrong") }, { label: names[1], value: c.fv(r.b), color: r.hi ? accent.fill : p.paint("ink") }, { label: msg.diff, value: `${r.b - r.a >= 0 ? "+" : "\u2212"}${c.fv(Math.abs(r.b - r.a))}` }] };
+    tip = { x: x(Math.max(r.a, r.b)), y: yOf(c.active) - 6, title: r.label, rows: [{ label: names[0], value: c.fv(r.a), color: p.paint("neutralStrong") }, { label: names[1], value: c.fv(r.b), color: r.hi ? accent.fill : arrow ? strong : p.paint("ink") }, { label: msg.diff, value: `${r.b - r.a >= 0 ? "+" : "\u2212"}${c.fv(Math.abs(r.b - r.a))}` }] };
   }
   const ticks = x.ticks(Math.max(2, Math.round(W / 120)));
   const D = c.motion.duration ?? 800;
   const desc = props.description ?? `${msg.kind}. ${rows.map((r) => `${r.label} ${c.fv(r.a)}→${c.fv(r.b)}`).join(", ")}.`;
+  /** Filled arrowhead with its tip at (tx, y), pointing right (dir 1) or left (-1): len px long, 5/9 of that half-wide */
+  const head = (tx: number, y: number, dir: number, len: number) => `M${tx} ${y}L${tx - dir * len} ${y - (len * 5) / 9}L${tx - dir * len} ${y + (len * 5) / 9}Z`;
 
   return (
     <ChartFrame c={c} kind={msg.kind} ariaLabel={props.ariaLabel} description={desc} events={events} tip={tip} renderTip={props.tooltip} className={props.className} style={props.style} theme={props.theme}>
@@ -103,14 +111,26 @@ export function DumbbellChart<T = Row>(props: DumbbellChartProps<T>) {
             </Txt>
           </g>
         ))}
-        <circle cx={labelW + 14} cy={8} r={4} fill={p.paint("neutralStrong")} />
-        <Txt x={labelW + 22} y={8} size={10.5} fill={p.paint("muted")}>
-          {names[0]}
-        </Txt>
-        <circle cx={labelW + 32 + textWidth(names[0], 10.5)} cy={8} r={4.5} fill={p.paint("ink")} />
-        <Txt x={labelW + 40 + textWidth(names[0], 10.5)} y={8} size={10.5} fill={p.paint("muted")}>
-          {names[1]}
-        </Txt>
+        {arrow ? (
+          <>
+            <line x1={labelW + 10} x2={labelW + 26} y1={8} y2={8} stroke={strong} strokeWidth={2.5} strokeLinecap="round" />
+            <path d={head(labelW + 35, 8, 1, 9)} fill={strong} />
+            <Txt x={labelW + 41} y={8} size={10.5} fill={p.paint("muted")}>
+              {`${names[0]} → ${names[1]}`}
+            </Txt>
+          </>
+        ) : (
+          <>
+            <circle cx={labelW + 14} cy={8} r={4} fill={strong} />
+            <Txt x={labelW + 22} y={8} size={10.5} fill={p.paint("muted")}>
+              {names[0]}
+            </Txt>
+            <circle cx={labelW + 32 + textWidth(names[0], 10.5)} cy={8} r={4.5} fill={p.paint("ink")} />
+            <Txt x={labelW + 40 + textWidth(names[0], 10.5)} y={8} size={10.5} fill={p.paint("muted")}>
+              {names[1]}
+            </Txt>
+          </>
+        )}
       </g>
       {m.items.map((it) => {
         const r = it.data;
@@ -122,12 +142,28 @@ export function DumbbellChart<T = Row>(props: DumbbellChartProps<T>) {
         const cy = yOf(k);
         const endCol = r.hi ? accent.fill : p.paint("ink");
         const right = xb >= xa;
+        const ring = c.active === r.i && c.via === "keyboard" ? p.paint("ink") : "none";
+        // Arrow: one colour for shaft and head. The head shrinks to fit a short span; a row with no change (under 1px at its final place) has no direction, so it gets a dot
+        const col = r.hi ? accent.fill : strong;
+        const len = Math.min(9, Math.abs(xb - xa));
+        const dir = right ? 1 : -1;
         return (
           <g key={it.key} className="ztd-mark" opacity={c.dim(k)} onPointerEnter={(e) => c.setActive(r.i, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(r.i)}>
             <rect x={0} y={cy - band / 2} width={W} height={band} fill="transparent" />
-            <line x1={xa} x2={xb} y1={cy} y2={cy} stroke={r.hi ? accent.fill : p.paint("neutral")} strokeOpacity={r.hi ? 0.55 : 1} strokeWidth={4} strokeLinecap="round" />
-            <circle cx={xa} cy={cy} r={4.5} fill={p.paint("neutralStrong")} opacity={Math.min(1, o * 2)} />
-            <circle cx={xb} cy={cy} r={5.5} fill={endCol} stroke={c.active === r.i && c.via === "keyboard" ? p.paint("ink") : "none"} strokeWidth={2} opacity={o} />
+            {!arrow ? (
+              <>
+                <line x1={xa} x2={xb} y1={cy} y2={cy} stroke={r.hi ? accent.fill : p.paint("neutral")} strokeOpacity={r.hi ? 0.55 : 1} strokeWidth={4} strokeLinecap="round" />
+                <circle cx={xa} cy={cy} r={4.5} fill={strong} opacity={Math.min(1, o * 2)} />
+                <circle cx={xb} cy={cy} r={5.5} fill={endCol} stroke={ring} strokeWidth={2} opacity={o} />
+              </>
+            ) : Math.abs(x(r.b) - x(r.a)) < 1 ? (
+              <circle cx={xb} cy={cy} r={4} fill={col} stroke={ring} strokeWidth={2} opacity={o} />
+            ) : (
+              <>
+                <line x1={xa} x2={xb - dir * len} y1={cy} y2={cy} stroke={col} strokeWidth={2.5} strokeLinecap="round" />
+                <path d={head(xb, cy, dir, len)} fill={col} stroke={ring} strokeWidth={2} strokeLinejoin="round" opacity={o} />
+              </>
+            )}
             <Txt x={labelW} y={cy} anchor="end" size={11.5} weight={r.hi ? 800 : 600} fill={p.paint(r.hi ? "ink" : "muted")}>
               {truncate(r.label, labelW - 4, 11.5, 700)}
             </Txt>

@@ -26,7 +26,7 @@ export interface ChartFacetsProps<T = Row> {
   data: readonly T[];
   /** Field that splits the panels. One panel per value in order of first appearance, up to 24 */
   by: string;
-  /** Maximum panels per row. When omitted, as many as fit at a panel width of 140px or more. Spread evenly so the last row is not left with a lone panel */
+  /** Maximum panels per row. When omitted, as many as fit at a panel width of 140px or more (300px for horizontal bars). Spread evenly so the last row is not left with a lone panel */
   columns?: number;
   /** "shared" (default): every panel uses the same value axis (and the same date or numeric x), with value-axis labels only in the left column and x labels only in the bottom row. "free": each panel fits its own data and draws all axis labels */
   scale?: FacetScale;
@@ -38,7 +38,7 @@ export interface ChartFacetsProps<T = Row> {
   syncId?: string;
   /** Total width (px). Fits the parent width when omitted */
   width?: number;
-  /** Height of one panel (px). When omitted, 120~180px based on the panel width */
+  /** Height of one panel (px). When omitted, 120~180px based on the panel width (horizontal bars: 28px a row, like a single BarChart) */
   height?: number;
   /** First part of each panel's name: "<title>, <value>". When omitted, the title of the enclosing ChartCard */
   title?: string;

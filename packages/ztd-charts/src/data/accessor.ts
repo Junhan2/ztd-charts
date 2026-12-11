@@ -73,11 +73,11 @@ export function dateGetter<T>(a: Accessor<T, unknown> | undefined, def: string):
   return (d, i) => toDate(g(d, i));
 }
 
-/** Returns the field name when the accessor points to a field missing from the data (for validation) */
+/** Returns the field name when the accessor points to a field missing from the data (for validation). Reads the first 200 rows, as validateSpec does, so the two agree */
 export function missingField<T>(a: Accessor<T, unknown> | undefined, def: string, data: readonly T[]): string | null {
   if (typeof a === "function" || !data.length) return null;
   const k = a ?? def;
-  const sample = data.slice(0, 20);
+  const sample = data.slice(0, 200);
   return sample.some((d) => field(d, k) !== undefined) ? null : k;
 }
 

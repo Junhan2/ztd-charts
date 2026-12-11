@@ -8,7 +8,7 @@ import { AXIS_FONT, yAxisWidth } from "./axis";
 import { makeFormatter, makeTickFormatter, withUnit, type FormatSpec } from "./format";
 import { argMax } from "./geometry";
 import { plural, type ChartLang } from "./i18n";
-import { extent, fitDomain, fitLogDomain, scaleLinear, scaleLog, timeTicks } from "./scale";
+import { barRowsHeight, extent, fitDomain, fitLogDomain, scaleLinear, scaleLog, timeTicks } from "./scale";
 import { textWidth } from "./text";
 import { prepSeries, type SeriesModel, type XType } from "./series";
 import type { Highlight, Row } from "./types";
@@ -20,13 +20,15 @@ export type FacetScale = "shared" | "free";
 
 /** Minimum panel width (px). Two columns fit in a card on a 390px screen (about 300px) */
 export const FACET_MIN_WIDTH = 140;
+/** Minimum panel width (px) of horizontal bars: each panel holds a column of row names and bars wide enough for the labels inside them */
+export const FACET_MIN_WIDTH_ROWS = 300;
 /** Gap between columns and between rows (px) */
-export const FACET_GAP = 12;
-export const FACET_ROW_GAP = 14;
+export const FACET_GAP = 16;
+export const FACET_ROW_GAP = 18;
 /** Height of the panel title row (px) */
-export const FACET_TITLE_H = 20;
+export const FACET_TITLE_H = 24;
 /** Font size of panel titles */
-export const FACET_TITLE_SIZE = 12.5;
+export const FACET_TITLE_SIZE = 13;
 
 /**
  * Groups rows by their by value. Up to max values in order of first appearance; the number of remaining values is dropped.
@@ -46,22 +48,22 @@ export function facetGroups<T>(data: readonly T[], by: string, max = FACET_MAX):
 }
 
 /**
- * Columns per row: as many as fit with panels at least FACET_MIN_WIDTH wide, and at most columns when given.
+ * Columns per row: as many as fit with panels at least min wide (FACET_MIN_WIDTH; FACET_MIN_WIDTH_ROWS for horizontal bars), and at most columns when given.
  * Panels are spread evenly over the rows so the last row is not left with a lone panel (8 panels that fit in 7 columns become two rows of 4)
  */
-export function facetColumns(width: number, n: number, columns?: number): number {
+export function facetColumns(width: number, n: number, columns?: number, min = FACET_MIN_WIDTH): number {
   if (n < 1) return 1;
-  const fit = Math.max(1, Math.floor((width + FACET_GAP) / (FACET_MIN_WIDTH + FACET_GAP)));
+  const fit = Math.max(1, Math.floor((width + FACET_GAP) / (min + FACET_GAP)));
   // A spec may arrive unvalidated (<Chart>). columns that is not a positive integer is treated as absent
   const cap = Math.max(1, Math.min(fit, Number.isInteger(columns) && columns! >= 1 ? columns! : fit, n));
   return Math.ceil(n / Math.ceil(n / cap));
 }
 
-/** Panel width and height. Without a height, 120 to 180px depending on the width */
-export function facetPanelSize(width: number, cols: number, height?: number): { pw: number; ph: number } {
+/** Panel width and height. Without a height: rows (the row-based height of horizontal bars) when given, otherwise 120 to 180px depending on the width */
+export function facetPanelSize(width: number, cols: number, height?: number, rows?: number): { pw: number; ph: number } {
   const pw = Math.max(40, Math.floor((width - (cols - 1) * FACET_GAP) / cols));
-  // The height goes into a server SVG attribute, so only a finite positive number is used (otherwise the width-based default)
-  return { pw, ph: typeof height === "number" && Number.isFinite(height) && height > 0 ? height : Math.max(120, Math.min(180, Math.round(pw * 0.62))) };
+  // The height goes into a server SVG attribute, so only a finite positive number is used (otherwise the default)
+  return { pw, ph: typeof height === "number" && Number.isFinite(height) && height > 0 ? height : rows ?? Math.max(120, Math.min(180, Math.round(pw * 0.62))) };
 }
 
 export interface FacetDomains {
@@ -131,9 +133,9 @@ export function facetDomains(type: FacetType, groups: readonly (readonly Row[])[
       st.y0.forEach((r) => vals.push(...r));
       st.y1.forEach((r) => vals.push(...r));
     } else m.values.forEach((r) => vals.push(...r));
-    // Lines over bars (same axis) and range band bounds
+    // Lines over bars (same axis), range band bounds, and error bars (single and grouped bars draw them)
     if (isBar && !horizontal && props.line !== undefined) facetModel(type, g, props, ([] as unknown[]).concat(props.line), undefined, props.series === undefined ? props.aggregate : "mean").values.forEach((r) => vals.push(...r));
-    if (!isBar) vals.push(...fieldValues(g, props.lower), ...fieldValues(g, props.upper));
+    if (!isBar || mode === "grouped") vals.push(...fieldValues(g, props.lower), ...fieldValues(g, props.upper));
   });
   // Bars grow from 0
   if (isBar) vals.push(0);
@@ -285,17 +287,22 @@ export function planFacets(o: FacetInput): FacetPlan {
   const n = values.length;
   // The width may also arrive unvalidated from a spec (options.width), so only a finite positive number is used
   const width = typeof o.width === "number" && Number.isFinite(o.width) && o.width > 0 ? o.width : 480;
-  const cols = facetColumns(width, n, o.columns);
-  const { pw, ph } = facetPanelSize(width, cols, o.height);
+  const horizontal = type === "bar" && cp.orientation === "horizontal";
+  const cols = facetColumns(width, n, o.columns, horizontal ? FACET_MIN_WIDTH_ROWS : FACET_MIN_WIDTH);
   const shared = o.scale !== "free";
-  // Each panel's series matrix is built only once (shared by the common value axis, the last value in the title row and the description)
+  // Each panel's series matrix is built only once (shared by the panel height, the common value axis, the last value in the title row and the description)
   const models = type === "scatter" ? [] : groups.map((g) => facetModel(type, g, cp, cp.y, cp.series, cp.aggregate));
+  // Horizontal bars: panels are as tall as the rows of the longest panel need, by the rule a single BarChart uses (100% bars with value labels have no value axis)
+  const most = (count: (m: SeriesModel<Row>) => number) => Math.max(0, ...models.map(count));
+  const rowsH = horizontal ? barRowsHeight(most((m) => m.keys.length), (cp.layout ?? "grouped") === "grouped" ? most((m) => m.series.length) : 1, !(cp.layout === "percent" && cp.showLabels !== false && cp.showXAxis !== true)) : undefined;
+  const { pw, ph } = facetPanelSize(width, cols, o.height, rowsH);
   const dom = shared ? facetDomains(type, groups, models, cp, pw, ph) : { sameKeys: false };
   const xTicks = shared ? sharedXTicks(type, groups, models, cp, dom, pw, ph, o.locale) : undefined;
-  const horizontal = type === "bar" && cp.orientation === "horizontal";
-  // Left and bottom labels are gathered on the edge panels only when they are the same in every panel (a scatter with a shared value axis always has an x range)
-  const leftShared = shared && (!horizontal || dom.sameKeys);
-  const bottomShared = shared && (horizontal || dom.x !== undefined || dom.sameKeys);
+  // Left and bottom labels are gathered on the edge panels only when they are the same in every panel (a scatter with a shared value axis always has an x range).
+  // Sorted bars order each panel by its own values, so every panel draws its own category labels
+  const sameOrder = dom.sameKeys && !(type === "bar" && cp.sort);
+  const leftShared = shared && (!horizontal || sameOrder);
+  const bottomShared = shared && (horizontal || dom.x !== undefined || sameOrder);
   const picked = new Set(isPanelHighlight(o.highlight, values) ? [o.highlight].flat() : []);
   const isPick = picked.size > 0;
   // A picked panel turns wholly to the accent color: single-series bars (by default only the largest bar) and scatter without series (no highlight by default). Line and area show the default (first series) in the accent color
@@ -327,8 +334,9 @@ export function planFacets(o: FacetInput): FacetPlan {
       ariaLabel: o.title ? `${o.title}, ${label}` : label,
       syncId,
       highlight: isPick ? (picked.has(value) ? (whole ? () => true : undefined) : "none") : o.highlight,
-      showYAxis: !leftShared || col === 0,
-      showXAxis: !bottomShared || i + cols >= n,
+      // A panel that draws an axis takes the chart's own setting (showXAxis, showYAxis in chartProps; unset means the chart's default)
+      showYAxis: !leftShared || col === 0 ? cp.showYAxis : false,
+      showXAxis: !bottomShared || i + cols >= n ? cp.showXAxis : false,
     };
     if (dom.y) props.yDomain = dom.y;
     if (dom.x) props.xDomain = dom.x;

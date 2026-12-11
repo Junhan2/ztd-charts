@@ -1,3 +1,4 @@
+import { LOOK_VALUES } from "../theme/lookValues";
 import { FACET_TYPES } from "./meta";
 import { ANNOTATION_TYPES, CHARTS, COMMON_OPTIONS, getChartDef } from "./registry";
 import type { ChartDef, OptionDef } from "./types";
@@ -29,10 +30,13 @@ export interface SchemaText {
   accent: string;
   download: string;
   legend: string;
+  legendPosition: string;
   takeaway: string;
   level: string;
   sample: string;
   theme: string;
+  /** Descriptions of spec.look and its keys */
+  look: { spec: string; mood: string; step: string; place: string; accent: string; palette: string; surface: string };
   /** Description of the format option's Intl object */
   formatObject: string;
   /** Field descriptions of annotations items */
@@ -42,7 +46,7 @@ export interface SchemaText {
 }
 
 export const SCHEMA_TEXT_EN: SchemaText = {
-  spec: "Declarative chart spec for ztd-charts: { type, data, encoding, options, card, theme }",
+  spec: "Declarative chart spec for ztd-charts: { type, data, encoding, options, card, theme, look }",
   useWhen: "Use when",
   avoidWhen: "Avoid when",
   data: "An array of objects, or one of { values }, { csv }, { url }",
@@ -56,21 +60,31 @@ export const SCHEMA_TEXT_EN: SchemaText = {
   accent: "A word of the title to color with the accent color, used instead of a legend",
   download: "Download buttons in the browser: true for CSV, SVG and PNG, or a list. Not drawn in SVG, PNG or static HTML",
   legend: '"auto" builds the legend from the data. "toggle" also lets viewers click it to show and hide series in the browser (line, area, bar, scatter, and timeline groups). Images and static HTML draw it like "auto"',
+  legendPosition: '"below" (default) puts the legend on its own rows under the subtitle, starting at the left. "beside" puts it to the right of the subtitle while it fits on that row',
   takeaway: "The card's conclusion about this data in one short sentence (about 40 characters; about 25 in Korean). Shown bold under the chart; longer text wraps. Not a description of the chart type.",
   level: '"basic" | "intermediate" | "advanced". The Korean "기본" | "중급" | "심화" also work',
   sample: "Marks the data as sample data",
   theme: 'Token overrides. For example { accent: "#00C2FF" }',
+  look: {
+    spec: 'A mood, step, place and brand colour applied over theme. For example { "mood": "print", "step": 2, "place": "report" }',
+    mood: '"print" (off-white sheet) or "night" (deep ink). Without it the theme\'s tokens are used',
+    step: "1 draws colours and shapes only (default). 2 also lays a surface on the data marks (print grain, night gradient)",
+    place: 'Where the chart is seen. "daily" (a screen looked at every day) stays flat even at step 2, unless surface is named',
+    accent: 'Brand colour that replaces the accent, such as "#E4572E". Accent text, text on the accent and the tint are derived from it with the contrast rules kept',
+    palette: '"tints" turns the grey fills (other items) into lighter shades of the accent, so the chart reads as one hue in several strengths. Without it they stay grey',
+    surface: 'The surface at step 2 in place of the mood\'s own: "gradient", "grain" or "dither" (a fine dot screen in each mark\'s own colour, fading toward its base). No effect at step 1. In a daily place, naming it turns the surface on',
+  },
   formatObject: "Intl.NumberFormat options plus suffix and prefix",
   annotation: {
-    type: '"band" shaded range | "line" reference line | "event" marker | "forecast" dashed from here on | "trend" least-squares line | "weekends" shading (date x)',
-    x: "event: the x value. band: [from, to] on x",
-    y: "line: the y value. band: [low, high] on y",
+    type: '"band" shaded range | "line" reference line | "event" marker | "forecast" dashed from here on | "trend" least-squares line | "weekends" shading (date x) | "note" a short remark tied to one point (line, area, vertical bar)',
+    x: "event, note: the x value. band: [from, to] on x",
+    y: "line: the y value. band: [low, high] on y. note: the y of the point (optional: the highlighted series' value, or the top of the bar, at x)",
     from: "forecast: the x value where the forecast starts",
   },
   facet: {
     spec: "Small multiples: the same chart once per value of one field, in a grid, with hover shared across panels. For when one chart would hold too many series to read",
     by: 'Field to split by, for example "region". One panel per value in first-appearance order, up to 24',
-    columns: "Most panels per row. Without it, as many as fit at a panel width of 140px or more",
+    columns: "Most panels per row. Without it, as many as fit at a panel width of 140px or more (300px for horizontal bars)",
     scale: '"shared" (default) puts every panel on one value scale (and one date or number x range) so heights compare. "free" fits each panel to its own data and labels every value axis',
   },
 };
@@ -91,7 +105,7 @@ function facetSchema(t: SchemaText): JSONSchema {
 }
 
 /** Definitions of data, card, theme and tooltip. All 47 charts point to the same tooltip (writing it per chart would grow the full schema by about 24KB) */
-function sharedDefs(t: SchemaText, common: OptionDef[]): Record<"data" | "card" | "theme" | "tooltip", JSONSchema> {
+function sharedDefs(t: SchemaText, common: OptionDef[]): Record<"data" | "card" | "theme" | "look" | "tooltip", JSONSchema> {
   const tip = common.find((o) => o.type === "tooltip");
   return {
     tooltip: tip ? optionSchema(tip, t) : { type: "boolean" },
@@ -128,10 +142,11 @@ function sharedDefs(t: SchemaText, common: OptionDef[]): Record<"data" | "card" 
             { enum: ["auto", "toggle"] },
             {
               type: "array",
-              items: { type: "object", required: ["label"], properties: { label: { type: "string" }, color: { type: "string" }, shape: { enum: ["square", "line", "dash", "circle"] } }, additionalProperties: false },
+              items: { type: "object", required: ["label"], properties: { label: { type: "string" }, color: { type: "string" }, shape: { enum: ["square", "line", "dash", "circle"] }, hatch: { type: "boolean" }, hollow: { type: "boolean" } }, additionalProperties: false },
             },
           ],
         },
+        legendPosition: { enum: ["below", "beside"], default: "below", description: t.legendPosition },
         sample: { anyOf: [{ type: "boolean" }, { type: "string" }], description: t.sample },
         replay: { type: "boolean", default: true },
         source: { type: "string", description: t.source },
@@ -143,6 +158,19 @@ function sharedDefs(t: SchemaText, common: OptionDef[]): Record<"data" | "card" 
     },
     theme: {
       anyOf: [{ enum: ["dark", "light"] }, { type: "object", description: t.theme, additionalProperties: { type: ["string", "number"] } }],
+    },
+    look: {
+      type: "object",
+      description: t.look.spec,
+      properties: {
+        mood: { enum: [...LOOK_VALUES.mood], description: t.look.mood },
+        step: { enum: [...LOOK_VALUES.step], default: 1, description: t.look.step },
+        place: { enum: [...LOOK_VALUES.place], description: t.look.place },
+        accent: { type: "string", description: t.look.accent },
+        palette: { enum: [...LOOK_VALUES.palette], description: t.look.palette },
+        surface: { enum: [...LOOK_VALUES.surface], description: t.look.surface },
+      },
+      additionalProperties: false,
     },
   };
 }
@@ -222,6 +250,7 @@ export function chartSchema(def: ChartDef, common: OptionDef[] = COMMON_OPTIONS,
       options: { type: "object", properties: opts, additionalProperties: false },
       card: { $ref: "#/$defs/card" },
       theme: { $ref: "#/$defs/theme" },
+      look: { $ref: "#/$defs/look" },
       ...(FACET_TYPES.includes(def.type) ? { facet: facetSchema(t) } : {}),
     },
     additionalProperties: false,

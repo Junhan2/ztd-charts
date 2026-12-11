@@ -21,12 +21,12 @@ const CH_marimekko: ChannelDef[] = [ch("x", "string", true, "Column field"), ch(
 const CH_heatmap: ChannelDef[] = [ch("x", "string", true, "Column field"), ch("y", "string", true, "Row field"), VALUE];
 const CH_radar: ChannelDef[] = [ch("axis", "string", true, "Metric (axis) field"), ch("value", "number", true, "Value field", { multi: true }), ch("series", "string", false, "Series field")];
 const CH_bubble: ChannelDef[] = [ch("x", "number", true, "x value"), ch("y", "number", true, "y value"), ch("size", "number", false, "Circle size"), ch("label", "string", false, "Name")];
-/** Range band (line, area): an array in the same order as y for a wide table, one field for a long table */
-const UPPER = ch("upper", "number", false, "Upper bound of the range band. Same shape as lower", { multi: true });
-const CH_line: ChannelDef[] = [ch("x", "any", true, "x field (date, number or category)"), ch("y", "number", true, "y field. An array for wide tables", { multi: true }), ch("series", "string", false, "Series field (long tables)"), ch("lower", "number", false, "Lower bound of the range band. In wide tables an array in the order of y", { multi: true }), UPPER];
-const CH_area: ChannelDef[] = [ch("x", "any", true, "x field"), ch("y", "number", true, "y field. An array for wide tables", { multi: true }), ch("series", "string", false, "Series field"), ch("lower", "number", false, 'Lower bound of the range band, with stack "none" only. In wide tables an array in the order of y', { multi: true }), UPPER];
+/** Range band (line, area): an array in the same order as y for a wide table, one field for a long table, or with a single y an array for nested bands */
+const UPPER = ch("upper", "number", false, "Upper bound of the range band. Same shape as lower; with one y field, each field pairs with the lower field in the same position", { multi: true });
+const CH_line: ChannelDef[] = [ch("x", "any", true, "x field (date, number or category)"), ch("y", "number", true, "y field. An array for wide tables", { multi: true }), ch("series", "string", false, "Series field (long tables)"), ch("lower", "number", false, "Lower bound of the range band. In wide tables an array in the order of y. With one y field, an array draws nested bands, outermost first", { multi: true }), UPPER];
+const CH_area: ChannelDef[] = [ch("x", "any", true, "x field"), ch("y", "number", true, "y field. An array for wide tables", { multi: true }), ch("series", "string", false, "Series field"), ch("lower", "number", false, 'Lower bound of the range band, with stack "none" only. In wide tables an array in the order of y. With one y field, an array draws nested bands, outermost first', { multi: true }), UPPER];
 const CH_stream: ChannelDef[] = [ch("x", "any", true, "x field"), ch("y", "number", true, "y field", { multi: true }), ch("series", "string", false, "Series field")];
-const CH_bar: ChannelDef[] = [ch("x", "string", true, "Category field"), ch("y", "number", true, "Value field. An array for wide tables", { multi: true }), ch("series", "string", false, "Series field"), ch("line", "number", false, "Lines over vertical bars on the same axis, such as a target or last year. An array for several. Bars stay gray unless highlight is set, and with series the line averages rows of the same x", { multi: true })];
+const CH_bar: ChannelDef[] = [ch("x", "string", true, "Category field"), ch("y", "number", true, "Value field. An array for wide tables", { multi: true }), ch("series", "string", false, "Series field"), ch("line", "number", false, "Lines over vertical bars on the same axis, such as a target or last year. An array for several. Bars stay gray unless highlight is set, and with series the line averages rows of the same x", { multi: true }), ch("lower", "number", false, "Lower end of each bar's error bar, on single and grouped bars. In wide tables an array in the order of y", { multi: true }), ch("upper", "number", false, "Upper end of each bar's error bar. Same shape as lower", { multi: true })];
 const CH_radialBar: ChannelDef[] = [LABEL, VALUE];
 const CH_gauge: ChannelDef[] = [ch("value", "number", true, "Value field", { prop: "valueKey" }), ch("target", "number", false, "Target field", { prop: "targetKey" })];
 const CH_bullet: ChannelDef[] = [LABEL, ch("value", "number", true, "Actual value field"), ch("target", "number", false, "Target field")];
@@ -213,6 +213,14 @@ export function capChartSize<T extends number | undefined>(v: T): T {
   return (typeof v === "number" && v > MAX_CHART_SIZE ? MAX_CHART_SIZE : v) as T;
 }
 
+/** Charts whose cells take options.colorScale */
+export const COLOR_SCALE_TYPES = ["heatmap", "calendar", "cohort", "choropleth", "tileMap"];
+
+/** Whether a chart of this type draws its cells on the heat scale. The spec renderers then give its card the scale's accent */
+export function usesHeatScale(type: string, opt: unknown): boolean {
+  return COLOR_SCALE_TYPES.includes(type) && (opt as { colorScale?: unknown } | undefined)?.colorScale === "heat";
+}
+
 /** Charts that can be split into small multiples (spec.facet). Shared by the validator, the JSON schema, <Chart> and the server render */
 export const FACET_TYPES = ["line", "area", "bar", "scatter"];
 
@@ -230,10 +238,10 @@ export function barLineFields(type: string, enc: Record<string, unknown>, opt: R
   return type === "bar" && opt.orientation !== "horizontal" && opt.layout !== "percent" && opt.layout !== "diverging" ? ([] as unknown[]).concat(enc.line ?? []).map(String) : [];
 }
 
-/** Whether card.legend "toggle" can turn series on and off: only when every legend item is a hideable series (with lines over bars, a plain legend). Shared by <Chart> and the validator */
+/** Whether card.legend "toggle" can turn series on and off: only when every legend item is a hideable series (with lines over bars, or a line for what the stripes or the hollow marks mean, a plain legend). Shared by <Chart> and the validator */
 export function legendToggles(type: string, enc: Record<string, unknown>, opt: Record<string, unknown>): boolean {
   // The hexbin density scatter uses no series, so there is no legend to toggle
-  return TOGGLES.includes(type) && !barLineFields(type, enc, opt).length && !(type === "scatter" && hexBinned(opt));
+  return TOGGLES.includes(type) && !barLineFields(type, enc, opt).length && !(type === "scatter" && hexBinned(opt)) && !opt.hatchLabel && !opt.hollowLabel;
 }
 
 /**

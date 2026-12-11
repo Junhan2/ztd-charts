@@ -1,13 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CalendarHeatmap } from "../src/charts/calendar";
+import { autoLegend } from "../src/charts/Chart";
 import { FunnelChart } from "../src/charts/funnel";
 import { Heatmap } from "../src/charts/heatmap";
 import { DonutChart, PieChart } from "../src/charts/pie";
+import { SankeyChart } from "../src/charts/sankey";
 import { allocateCells } from "../src/charts/waffle";
 import { chordLayout } from "../src/layout/chord";
 import { squarify } from "../src/layout/hierarchy";
-import { sankeyLayout } from "../src/layout/sankey";
+import { sankeyLayout, sankeyLoops } from "../src/layout/sankey";
 import { textWidth } from "../src/core/text";
 import { renderSpecToSVG } from "../src/server";
 import { darkTheme } from "../src/theme/tokens";
@@ -34,9 +36,42 @@ describe("part-to-whole and flow fixes", () => {
     for (const g of groups) expect(g.a1 - g.a0).toBeGreaterThan(0);
   });
 
-  it("sankey ignores the link that closes a cycle when it sets depths", () => {
-    const { nodes } = sankeyLayout([], [{ source: "A", target: "B", value: 1 }, { source: "B", target: "C", value: 1 }, { source: "C", target: "A", value: 1 }], { width: 600, height: 300 });
+  it("sankey leaves out the link that closes a cycle and returns it as a loop", () => {
+    const { nodes, links, loops } = sankeyLayout([], [{ source: "A", target: "B", value: 10 }, { source: "B", target: "C", value: 6 }, { source: "C", target: "A", value: 3 }, { source: "B", target: "B", value: 2 }], { width: 600, height: 300 });
     expect(Object.fromEntries(nodes.map((n) => [n.id, n.depth]))).toEqual({ A: 0, B: 1, C: 2 });
+    expect(links.map((l) => `${l.source.id}>${l.target.id}`)).toEqual(["A>B", "B>C"]);
+    // A's value no longer counts the 3 that came back from C
+    expect(nodes.find((n) => n.id === "A")!.value).toBe(10);
+    expect(loops).toEqual([
+      { source: "C", target: "A", value: 3 },
+      { source: "B", target: "B", value: 2 },
+    ]);
+  });
+
+  it("sankey cuts the loops of a 20,000-node chain whose last node links back to every node (no call stack overflow, no path kept per loop)", () => {
+    const n = 20_000;
+    const chain = Array.from({ length: n }, (_, i) => ({ source: `n${i}`, target: `n${i + 1}`, value: 1 }));
+    const back = Array.from({ length: n }, (_, i) => ({ source: `n${n}`, target: `n${i}`, value: 1 }));
+    const { links, loops } = sankeyLoops([], [...chain, ...back]);
+    expect([links.length, loops.length, loops[0]]).toEqual([n, n, { source: `n${n}`, target: "n0", value: 1 }]);
+  });
+
+  it("sankey draws a first or last stage name that fits its room exactly (one-letter names used to vanish)", () => {
+    const data = [{ s: "A", t: "B", v: 5 }, { s: "B", t: "C", v: 3 }, { s: "B", t: "D", v: 2 }];
+    const html = renderToStaticMarkup(<SankeyChart data={data} source="s" target="t" value="v" width={480} animate={false} />);
+    for (const name of ["A", "B", "C", "D"]) expect(html).toContain(`>${name}</text>`);
+  });
+
+  it("sankey names the left-out loops above the nodes and in the description", () => {
+    const data = [{ s: "A", t: "B", v: 10 }, { s: "B", t: "C", v: 6 }, { s: "C", t: "A", v: 3 }];
+    const html = renderToStaticMarkup(<SankeyChart data={data} source="s" target="t" value="v" width={600} animate={false} />);
+    expect(html).toContain(">1 looping flow left out: C → A 3</text>");
+    expect(/<desc[^>]*>([^<]*)<\/desc>/.exec(html)?.[1]).toContain("2 flows. Largest flows: A→B 10, B→C 6. 1 looping flow left out: C → A 3.");
+    const ko = renderToStaticMarkup(<SankeyChart data={data} source="s" target="t" value="v" width={600} animate={false} locale="ko-KR" />);
+    expect(ko).toContain(">되돌아가는 흐름 1개 제외: C → A 3</text>");
+    // Without a loop there is no note, and the nodes start at the top
+    const plain = renderToStaticMarkup(<SankeyChart data={data.slice(0, 2)} source="s" target="t" value="v" width={600} animate={false} />);
+    expect(plain).not.toContain("left out");
   });
 
   it("waffle never hands out more cells than the total", () => {
@@ -57,6 +92,28 @@ describe("part-to-whole and flow fixes", () => {
     expect(Math.max(...ys)).toBeLessThanOrEqual(Number(vb?.[1]));
   });
 
+  it("a half donut (sweep 180) runs from 9 o'clock over the top to 3 o'clock with nothing below its flat base, and keeps the center text inside", () => {
+    const html = renderToStaticMarkup(<DonutChart data={[{ label: "A", value: 5 }, { label: "B", value: 3 }, { label: "C", value: 2 }]} sweep={180} centerLabel="Seats" width={480} animate={false} />);
+    // Slice corners: the move, each arc's end and the line between the arcs
+    const pts = [...html.matchAll(/<path class="ztd-mark" d="([^"]+)"/g)].flatMap(([, d]) => [...d.matchAll(/(?:M|L|A[\d.]+,[\d.]+ 0 \d \d )(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]));
+    expect(pts).toHaveLength(12);
+    const left = pts.reduce((a, b) => (b[0] < a[0] ? b : a));
+    const right = pts.reduce((a, b) => (b[0] > a[0] ? b : a));
+    const base = left[1];
+    const R = (right[0] - left[0]) / 2;
+    expect(right[1]).toBeCloseTo(base, 1);
+    for (const [, y] of pts) expect(y).toBeLessThanOrEqual(base + 0.01);
+    // A ends at 12 o'clock (half the total)
+    expect(Math.min(...pts.map((p) => p[1]))).toBeCloseTo(base - R, 1);
+    const center = [...html.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"[^>]*>(10|Seats)<\/text>/g)];
+    expect(center.map((m) => m[3])).toEqual(["10", "Seats"]);
+    for (const m of center) {
+      expect(Number(m[1])).toBeCloseTo((left[0] + right[0]) / 2, 0);
+      expect(Number(m[2])).toBeLessThan(base);
+      expect(Number(m[2])).toBeGreaterThan(base - R * 0.62);
+    }
+  });
+
   it("pie keeps outside labels inside the chart width", () => {
     const W = 240;
     const html = renderToStaticMarkup(<PieChart width={W} animate={false} labelMode="label" data={[{ label: "Big", value: 20 }, { label: "Television", value: 3 }, { label: "Rest", value: 77 }]} />);
@@ -70,11 +127,85 @@ describe("part-to-whole and flow fixes", () => {
   });
 });
 
+describe("pie slice names (labelMode auto, the default)", () => {
+  const sales = [{ device: "Mobile", share: 72 }, { device: "Desktop", share: 23 }, { device: "Tablet", share: 5 }];
+  const texts = (html: string) => [...html.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+  const pie = (width: number, props: Record<string, unknown> = {}) => renderToStaticMarkup(<PieChart data={sales} label="device" value="share" width={width} animate={false} {...props} />);
+
+  it("writes each slice's name with its share when every one fits, with no legend", () => {
+    expect(texts(pie(480))).toEqual(["Mobile 72%", "Desktop 23%", "Tablet 5%"]);
+  });
+
+  it("falls back to shares plus its own legend when a name would be cut; below 300px the legend goes under the pie and the height grows", () => {
+    expect(texts(pie(300))).toEqual(["72%", "23%", "5%", "Mobile", "72%", "Desktop", "23%", "Tablet", "5%"]);
+    // 280px: the pie's own height (180) plus two legend rows (2 * 20 + 8)
+    expect(/viewBox="0 0 280 ([\d.]+)"/.exec(pie(280))?.[1]).toBe("228");
+  });
+
+  it("labelMode percent keeps shares only, and the card legend stays for it but not for the default pie", () => {
+    expect(texts(pie(480, { labelMode: "percent" }))).toEqual(["72%", "23%", "5%"]);
+    const spec = { type: "pie", data: sales, encoding: { label: "device", value: "share" }, card: { legend: "auto" as const } };
+    expect(autoLegend(spec, sales, "en-US")).toEqual([]);
+    expect(autoLegend({ ...spec, options: { labelMode: "percent" } }, sales, "en-US").map((l) => l.label)).toEqual(["Mobile", "Desktop", "Tablet"]);
+    expect(autoLegend({ ...spec, options: { showLabels: false } }, sales, "en-US")).toHaveLength(3);
+  });
+
+  it("keeps a label on its slice only when its whole box stays 3px clear of the slice's color, and moves it outside otherwise", () => {
+    // Labels on a slice are 13px, labels outside it 12px
+    const sizeOf = (html: string, text: string) => new RegExp(`font-size="(\\d+)"[^>]*>${text}</text>`).exec(html)?.[1];
+    // 480px: "Desktop 23%" passes the arc-length rule, but its box reaches the edge of its slice
+    const wide = pie(480);
+    expect([sizeOf(wide, "Mobile 72%"), sizeOf(wide, "Desktop 23%")]).toEqual(["13", "12"]);
+    // A short pie: "Mobile 72%" would run over the circle
+    expect(sizeOf(pie(480, { height: 140 }), "Mobile 72%")).toBe("12");
+    // The shares "auto" writes beside its legend follow the same rule; labelMode "percent" keeps the arc-length rule
+    expect([sizeOf(pie(230, { height: 180 }), "72%"), sizeOf(pie(230, { height: 180, labelMode: "percent" }), "72%")]).toEqual(["12", "13"]);
+  });
+
+  it("puts a bottom legend in one column when two would cut a name, and the default height grows by its rows", () => {
+    const six = [["Search", 34], ["Direct", 22], ["Social media", 15], ["Email newsletter", 12], ["Referral partners", 9], ["Paid display ads", 8]].map(([device, share]) => ({ device, share }));
+    const html = renderToStaticMarkup(<PieChart data={six} label="device" value="share" width={230} animate={false} />);
+    // The pie's 180px plus six legend rows (6 * 20 + 8), with every name whole
+    expect(/viewBox="0 0 230 ([\d.]+)"/.exec(html)?.[1]).toBe("308");
+    expect(texts(html)).toEqual(expect.arrayContaining(["Social media", "Email newsletter", "Referral partners", "Paid display ads"]));
+    // The donut shares the legend (170 + 128); a fixed height keeps two columns when one would take more than half of it
+    expect(/viewBox="0 0 230 ([\d.]+)"/.exec(renderToStaticMarkup(<DonutChart data={six} label="device" value="share" width={230} animate={false} />))?.[1]).toBe("298");
+    expect(texts(renderToStaticMarkup(<PieChart data={six} label="device" value="share" width={230} height={220} animate={false} />))).toContain("Social…");
+  });
+});
+
 describe("gauge", () => {
   it("reads as empty with no rows and no value", async () => {
     const { GaugeChart } = await import("../src/charts/radial");
     const html = renderToStaticMarkup(<GaugeChart data={[]} width={320} animate={false} />);
     expect(html).toMatch(/No data\.|데이터가 없어요/);
+  });
+
+  it("half circle keeps the number above its caption", async () => {
+    const { GaugeChart } = await import("../src/charts/radial");
+    for (const width of [480, 200]) {
+      const html = renderToStaticMarkup(<GaugeChart value={73} unit="%" label="Goal reached" variant="semi" width={width} animate={false} />);
+      const text = (content: string) => {
+        const m = new RegExp(`<text[^>]* y="([\\d.]+)"[^>]* font-size="([\\d.]+)"[^>]*>${content}</text>`).exec(html);
+        return { y: Number(m?.[1]), size: Number(m?.[2]) };
+      };
+      const num = text("73%");
+      const cap = text("Goal reached");
+      // Txt sets text 0.35em below y, so the baseline is y + 0.35em. The number's baseline stays above the top of the caption's 1em box
+      expect(num.y + num.size * 0.35, `width ${width}`).toBeLessThanOrEqual(cap.y + cap.size * 0.35 - cap.size);
+    }
+  });
+
+  it("half circle keeps the target label inside a narrow chart", async () => {
+    const { GaugeChart } = await import("../src/charts/radial");
+    for (const target of [85, 50]) {
+      const html = renderToStaticMarkup(<GaugeChart value={73} target={target} unit="%" variant="semi" width={268} animate={false} />);
+      const m = /<text[^>]* x="([\d.]+)" y="([\d.]+)"[^>]* font-size="10.5"[^>]* text-anchor="(\w+)"[^>]*>([^<]+)<\/text>/.exec(html);
+      const [x, y, w] = [Number(m?.[1]), Number(m?.[2]), textWidth(m?.[4] ?? "", 10.5, 700)];
+      const left = m?.[3] === "start" ? x : m?.[3] === "end" ? x - w : x - w / 2;
+      // Within the 268px width, and the label's box (0.6em above its y) below the top edge
+      expect([left >= 0, left + w <= 268, y - 6.3 >= 0], `target ${target}`).toEqual([true, true, true]);
+    }
   });
 });
 

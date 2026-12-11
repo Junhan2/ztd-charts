@@ -4,7 +4,12 @@ import type { EntryExample } from "../registry";
 
 /** 날짜를 읽는 차트 일곱 곳과 x 종류를 고르는 차트 세 곳이 같은 글을 써요 */
 const DAY_FIRST = '"05/03/2024"처럼 일과 월이 모두 될 수 있는 날짜를 일이 앞으로 읽어요(3월 5일). 없으면 25/03/2024처럼 분명한 날짜가 있을 때 그 순서를 따르고, 아니면 월을 앞으로 읽어요. true면 "05.03.24"도 일.월.연으로 읽어요';
+const COLOR_SCALE = '"heat"면 칸을 옅은 노랑에서 진한 빨강까지 칠해요. 기온, 부하, 위험처럼 값 자체가 뜨겁거나 센 데이터에 맞아요. "accent"는 강조색 농도로 칠해요. 범례, 툴팁, 칸 안 글자도 따라가고, 스펙으로 그린 카드의 번호와 수준 칩 색도 따라가요';
+const HATCH_SLICES = '빗금(사선 줄무늬)으로 그릴 조각 이름. 예상치나 아직 확정되지 않은 비중처럼 다른 조각을 구분해요. "last"는 마지막 조각, "auto"는 이름이 예상치임을 알리는 조각("2025E", "기타(예상)", "Forecast")이에요. 범례 표식도 빗금이 돼요. 예: ["기타"], ["auto"]';
+const HATCH_LABEL = '빗금의 뜻(한두 단어, 예: "예상"). 빗금이 그려지면 카드 범례에 빗금 표식과 이 말이 한 줄 더 들어가요. 적지 않으면 "auto"가 예측 구간을 고를 때 "예측", 이름이 예상치인 항목이나 조각을 고를 때 "예상치"로 그 줄을 직접 넣고, ""를 적으면 넣지 않아요. card.legend가 없으면 이 한 줄만 보이고, 이 줄이 있으면 card.legend "toggle"도 보통 범례예요';
 const HIDDEN = '숨길 계열. 색은 모든 계열을 보일 때와 같아요. card.legend가 "toggle"이면 보는 사람이 다시 켤 수 있어요';
+const LIMIT = "값 축의 한계: 점선, 한계를 넘은 부분은 보조 강조색, 항목마다 한계까지의 거리";
+const LIMIT_LABEL = '한계선 이름표에서 값 앞에 붙는 말. 기본 "한계"';
 const Y_SCALE = 'y축 눈금. "log"면 1, 10, 100, 1,000이 같은 간격이라 1,000배 넘게 퍼진 값도 읽혀요. 0 이하 값은 빼고 그려요';
 const X_TYPE = 'x 종류를 직접 정해요. 없으면 자동: ISO 날짜, "2025.03.01" 같은 점 표기, "2025년 3월 1일", "2024Q1" 같은 분기, 영어 월 이름을 날짜로 읽어요. "date"면 10자리 숫자는 유닉스 초예요';
 
@@ -32,7 +37,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "항목이 4개를 넘거나 값 차이가 작을 때(막대가 더 정확해요)",
     why: "강조 조각(기본은 가장 큰 조각)만 강조색으로, 나머지는 무채색으로 칠해서 메시지가 분명해요.",
     channels: { label: "항목 이름 필드", value: "값 필드" },
-    options: { colorMode: "항목마다 다른 무채색(categorical) 또는 강조 조각만 색(emphasis)", sort: "큰 값부터 정렬", startAngle: "시작 각도(도). 0이 12시", labelMode: "조각 라벨에 보일 내용", other: '큰 조각 n개만 두고 나머지를 "기타" 한 조각으로 묶어요. 기타는 강조하지 않아요' },
+    options: { colorMode: "항목마다 다른 무채색(categorical) 또는 강조 조각만 색(emphasis)", sort: "큰 값부터 정렬", startAngle: "시작 각도(도). 0이 12시", labelMode: '조각 라벨에 보일 내용. "auto"는 모든 조각에 이름과 비중이 들어가면 함께 쓰고, 아니면 비중과 범례를 그려요', other: '큰 조각 n개만 두고 나머지를 "기타" 한 조각으로 묶어요. 기타는 강조하지 않아요', hatch: HATCH_SLICES, hatchLabel: HATCH_LABEL },
     example: { data: S.pieSampleKo, encoding: { label: "device", value: "sales" }, options: { highlight: "모바일" }, card: { subtitle: "기기별 매출 비중", takeaway: "모바일이 매출의 72%", legend: "auto" } },
   },
   donut: {
@@ -41,7 +46,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "항목이 6개를 넘을 때",
     why: "등장할 때 가운데 숫자가 0부터 올라가서 합계가 먼저 눈에 들어와요.",
     channels: { label: "항목 이름 필드", value: "값 필드" },
-    options: { innerRadius: "안쪽 반지름 비율", centerValue: '가운데 숫자: "total" | "highlight" | 숫자 | null(없음)', centerLabel: "가운데 숫자 아래 설명", legend: "범례 위치", sort: "큰 값부터 정렬", other: '큰 조각 n개만 두고 나머지를 "기타" 한 조각으로 묶어요. 기타는 강조하지 않아요' },
+    options: { innerRadius: "안쪽 반지름 비율", sweep: "고리 길이(도): 360은 원, 180은 반원", centerValue: '가운데 숫자: "total" | "highlight" | 숫자 | null(없음)', centerLabel: "가운데 숫자 아래 설명", legend: "범례 위치", sort: "큰 값부터 정렬", other: '큰 조각 n개만 두고 나머지를 "기타" 한 조각으로 묶어요. 기타는 강조하지 않아요', hatch: HATCH_SLICES, hatchLabel: HATCH_LABEL },
     example: { data: S.donutSampleKo, encoding: { label: "type", value: "count" }, options: { centerLabel: "전환(건)" }, card: { subtitle: "전환 유형별 비중", takeaway: "구매가 절반을 넘어요" } },
   },
   funnel: {
@@ -122,7 +127,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "정확한 값 비교가 중요할 때",
     why: "강조색 하나의 진하기만 써서 테마가 바뀌어도 일관돼요. 칸이 많으면 캔버스로 바꿔 1만 칸도 가볍게 그려요.",
     channels: { x: "열 필드", y: "행 필드", value: "값 필드" },
-    options: { showValues: '칸 안 숫자. "auto"면 들어갈 때만 보여요', legend: "색 범례 표시", legendLabels: "범례 양끝 이름", canvasThreshold: "칸이 이보다 많으면 캔버스로 그려요", colorReverse: "가장 작은 값을 가장 진하게 칠해요(1위가 진해야 하는 순위 데이터). 기본 강조도 가장 작은 값으로 옮겨요", colorCenter: "가장 옅은 색이 되는 값. 그보다 크면 강조색, 작으면 회색으로 칠해서 손익처럼 그 값을 기준으로 나눠요(예: 0)", colorSteps: "부드러운 색 대신 이 수만큼 단계로 나눠 칠해요. 히트맵 범례도 단계마다 보여요" },
+    options: { showValues: '칸 안 숫자. "auto"면 들어갈 때만 보여요', legend: "색 범례 표시", legendLabels: "범례 양끝 이름", canvasThreshold: "칸이 이보다 많으면 캔버스로 그려요", colorReverse: "가장 작은 값을 가장 진하게 칠해요(1위가 진해야 하는 순위 데이터). 기본 강조도 가장 작은 값으로 옮겨요", colorCenter: "가장 옅은 색이 되는 값. 그보다 크면 강조색, 작으면 회색으로 칠해서 손익처럼 그 값을 기준으로 나눠요(예: 0)", colorSteps: "부드러운 색 대신 이 수만큼 단계로 나눠 칠해요. 히트맵 범례도 단계마다 보여요", colorScale: COLOR_SCALE },
     example: { data: S.heatmapSampleKo, encoding: { x: "hour", y: "day", value: "orders" }, card: { subtitle: "요일 × 시간대 주문 수", takeaway: "금요일 밤이 가장 붐벼요" } },
   },
   radar: {
@@ -148,8 +153,8 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     useWhen: "월별 지표의 흐름을 보거나 여러 계열을 비교할 때",
     avoidWhen: "x가 순서 없는 범주일 때",
     why: "강조 계열만 색으로, 나머지는 회색으로 칠하고 오른쪽에 이름표를 붙여요. 1만 점도 LTTB로 줄여 path 하나로 그려요.",
-    channels: { x: "x 필드(날짜, 숫자, 범주)", y: "y 필드. 넓은 표에서는 배열", series: "계열 필드(긴 표)", lower: "범위 띠의 아래 경계. 넓은 표에서는 y와 같은 순서의 배열", upper: "범위 띠의 위 경계. lower와 같은 꼴" },
-    options: { aggregate: '같은 x(와 계열)의 행을 합치는 방법: "sum" 더하기, "mean" 평균, "last" 마지막 행, "count" 행 수', curve: "선 모양", xType: X_TYPE, dayFirst: DAY_FIRST, dots: '점 표시. "auto" | true | false', area: "강조 계열 아래 그라데이션", zero: "y축에 0 포함", endLabels: "오른쪽 끝 계열 이름표", colorMode: "강조 계열만 색 또는 계열마다 색", yDomain: "y 범위 고정", yScale: Y_SCALE, maxPoints: "점이 이보다 많으면 LTTB로 줄여요", referenceLines: "가로 기준선 [{ y, label }]", yLabel: "y축 이름", brush: '끌어서 구간 고르기. true면 등락과 최고, 최저를 보여 주고 "zoom"이면 그 구간으로 확대(키보드: Shift+화살표, Enter)', annotations: "주석: 목표 구간, 기간, 기준선, 사건, 예측, 추세선, 주말 음영. [{ type, x, y, from, label }]", signColors: "강조 계열을 baseline 위아래 색으로 나눠요(손익, 증감)", baseline: "signColors를 나누는 값", downColor: "baseline 아래 색(토큰 이름이나 CSS 색)", bandFrom: '범위 띠를 그리기 시작하는 곳. "forecast"면 예측 주석부터', outside: "범위 띠 밖으로 나간 점을 표시하고 설명에 그 수를 적어요", connectNulls: "빠진 값(null, NaN, 그 x에 행이 없음)을 건너 선을 이어요. 기본은 그 자리에서 선과 면이 끊기고, 혼자 남은 점은 점으로 그려요. 쌓은 영역에는 상관없어요", hidden: HIDDEN },
+    channels: { x: "x 필드(날짜, 숫자, 범주)", y: "y 필드. 넓은 표에서는 배열", series: "계열 필드(긴 표)", lower: "범위 띠의 아래 경계. 넓은 표에서는 y와 같은 순서의 배열. y가 필드 하나일 때 배열을 주면 바깥 띠부터 겹친 띠를 그려요", upper: "범위 띠의 위 경계. lower와 같은 꼴이고, y가 필드 하나면 같은 자리의 lower 필드와 짝지어요" },
+    options: { aggregate: '같은 x(와 계열)의 행을 합치는 방법: "sum" 더하기, "mean" 평균, "last" 마지막 행, "count" 행 수', curve: "선 모양", xType: X_TYPE, dayFirst: DAY_FIRST, dots: '점 표시. "auto" | true | false', area: "강조 계열 아래 그라데이션", zero: "y축에 0 포함", endLabels: "오른쪽 끝 계열 이름표", colorMode: "강조 계열만 색 또는 계열마다 색", yDomain: "y 범위 고정", yScale: Y_SCALE, maxPoints: "점이 이보다 많으면 LTTB로 줄여요", referenceLines: "가로 기준선 [{ y, label }]", yLabel: "y축 이름", brush: '끌어서 구간 고르기. true면 등락과 최고, 최저를 보여 주고 "zoom"이면 그 구간으로 확대(키보드: Shift+화살표, Enter)', annotations: "주석: 목표 구간, 기간, 기준선, 사건, 예측, 추세선, 주말 음영, 한 점에 붙이는 메모. [{ type, x, y, from, label }]", signColors: "강조 계열을 baseline 위아래 색으로 나눠요(손익, 증감)", baseline: "signColors를 나누는 값", downColor: "baseline 아래 색(토큰 이름이나 CSS 색)", bandFrom: '범위 띠를 그리기 시작하는 곳. "forecast"면 예측 주석부터', outside: "범위 띠 밖으로 나간 점을 표시하고 설명에 그 수를 적어요", connectNulls: "빠진 값(null, NaN, 그 x에 행이 없음)을 건너 선을 이어요. 기본은 그 자리에서 선과 면이 끊기고, 혼자 남은 점은 점으로 그려요. 쌓은 영역에는 상관없어요", hidden: HIDDEN },
     example: { data: S.lineSampleKo, encoding: { x: "month", y: "mau", series: "app" }, options: { unit: "만", area: true }, card: { subtitle: "월간 활성 사용자(만 명)", takeaway: "우리 앱만 꾸준히 올라요" } },
   },
   area: {
@@ -157,8 +162,8 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     useWhen: "채널별 유입이 전체 안에서 어떻게 바뀌는지 볼 때",
     avoidWhen: "계열 하나하나의 정확한 값이 중요할 때",
     why: "바닥에서 차오르며 등장해서 쌓이는 구성을 한눈에 볼 수 있어요.",
-    channels: { x: "x 필드", y: "y 필드. 넓은 표에서는 배열", series: "계열 필드", lower: '범위 띠의 아래 경계(stack "none"일 때만). 넓은 표에서는 y와 같은 순서의 배열', upper: "범위 띠의 위 경계. lower와 같은 꼴" },
-    options: { aggregate: '같은 x(와 계열)의 행을 합치는 방법: "sum" 더하기, "mean" 평균, "last" 마지막 행, "count" 행 수', stack: "쌓기 방식", curve: "선 모양", xType: X_TYPE, dayFirst: DAY_FIRST, zero: "y축에 0 포함", endLabels: "오른쪽 끝 계열 이름표", yDomain: "y 범위 고정", maxPoints: "점이 이보다 많으면 LTTB로 줄여요. 쌓은 영역은 구간 평균으로 줄여요", brush: '끌어서 구간 고르기. true면 등락과 최고, 최저를 보여 주고 "zoom"이면 그 구간으로 확대(키보드: Shift+화살표, Enter)', annotations: "주석: 목표 구간, 기간, 기준선, 사건, 예측, 추세선, 주말 음영. [{ type, x, y, from, label }]", signColors: '강조 계열을 baseline 위아래 색으로 나눠요(손익, 증감). stack "none"일 때만', baseline: "signColors를 나누는 값", downColor: "baseline 아래 색(토큰 이름이나 CSS 색)", bandFrom: '범위 띠를 그리기 시작하는 곳. "forecast"면 예측 주석부터', outside: "범위 띠 밖으로 나간 점을 표시하고 설명에 그 수를 적어요", connectNulls: "빠진 값(null, NaN, 그 x에 행이 없음)을 건너 선을 이어요. 기본은 그 자리에서 선과 면이 끊기고, 혼자 남은 점은 점으로 그려요. 쌓은 영역에는 상관없어요", hidden: HIDDEN },
+    channels: { x: "x 필드", y: "y 필드. 넓은 표에서는 배열", series: "계열 필드", lower: '범위 띠의 아래 경계(stack "none"일 때만). 넓은 표에서는 y와 같은 순서의 배열. y가 필드 하나일 때 배열을 주면 바깥 띠부터 겹친 띠를 그려요', upper: "범위 띠의 위 경계. lower와 같은 꼴이고, y가 필드 하나면 같은 자리의 lower 필드와 짝지어요" },
+    options: { aggregate: '같은 x(와 계열)의 행을 합치는 방법: "sum" 더하기, "mean" 평균, "last" 마지막 행, "count" 행 수', stack: "쌓기 방식", curve: "선 모양", xType: X_TYPE, dayFirst: DAY_FIRST, zero: "y축에 0 포함", endLabels: "오른쪽 끝 계열 이름표", yDomain: "y 범위 고정", maxPoints: "점이 이보다 많으면 LTTB로 줄여요. 쌓은 영역은 구간 평균으로 줄여요", brush: '끌어서 구간 고르기. true면 등락과 최고, 최저를 보여 주고 "zoom"이면 그 구간으로 확대(키보드: Shift+화살표, Enter)', annotations: "주석: 목표 구간, 기간, 기준선, 사건, 예측, 추세선, 주말 음영, 한 점에 붙이는 메모. [{ type, x, y, from, label }]", signColors: '강조 계열을 baseline 위아래 색으로 나눠요(손익, 증감). stack "none"일 때만', baseline: "signColors를 나누는 값", downColor: "baseline 아래 색(토큰 이름이나 CSS 색)", bandFrom: '범위 띠를 그리기 시작하는 곳. "forecast"면 예측 주석부터', outside: "범위 띠 밖으로 나간 점을 표시하고 설명에 그 수를 적어요", connectNulls: "빠진 값(null, NaN, 그 x에 행이 없음)을 건너 선을 이어요. 기본은 그 자리에서 선과 면이 끊기고, 혼자 남은 점은 점으로 그려요. 쌓은 영역에는 상관없어요", hidden: HIDDEN, hatch: '빗금(사선 줄무늬)으로 그릴 계열 이름. 예상치나 계획처럼 다른 계열을 구분해요. 범례 표식도 빗금이 돼요. "forecast"를 적으면 예측 주석 구간에만 빗금을 그려요(계열 이름이 없으면 모든 계열). "auto"는 차트가 골라요: 예측 주석이 있으면 그 구간, 없으면 이름이 예상치임을 알리는 계열("Forecast", "예상"). 예: ["Plan"], ["forecast"], ["auto"]', hatchLabel: HATCH_LABEL },
     example: { data: S.areaSampleKo, encoding: { x: "month", y: "visits", series: "channel" }, options: { highlight: "SNS" }, card: { subtitle: "채널별 월 유입(천 명)", takeaway: "SNS 몫이 가장 빨리 커져요", legend: "auto" } },
   },
   stream: {
@@ -175,8 +180,8 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     useWhen: "범주끼리 크기를 정확히 비교할 때",
     avoidWhen: "시간 흐름이 핵심일 때(라인 차트가 나아요)",
     why: "계열이 하나면 가장 큰 막대만, 여럿이면 강조 계열만 색으로 칠해요.",
-    channels: { x: "범주 필드", y: "값 필드. 넓은 표에서는 배열", series: "계열 필드", line: "세로 막대 위에 같은 축으로 그리는 선(목표, 작년 등). 여럿이면 배열. highlight를 정하지 않으면 막대는 회색이고, 계열 필드가 있으면 같은 x의 값을 평균해요" },
-    options: { aggregate: '같은 x(와 계열)의 행을 합치는 방법: "sum" 더하기, "mean" 평균, "last" 마지막 행, "count" 행 수', layout: '계열 배치 방식. "diverging"은 negative 계열을 0선 왼쪽, 나머지를 오른쪽에 쌓아요(리커트 설문, 찬반, 인구 피라미드)', orientation: '방향. layout "diverging"이면 기본이 가로예요', sort: 'true면 값 순 정렬(계열 하나일 때). layout "diverging"에서 "positive"나 "negative"면 그쪽 합계가 큰 줄부터', negative: 'layout "diverging": 0선 왼쪽(세로면 아래)에 놓을 계열, 0선에서 바깥 순서. 넓은 표는 y 필드 이름, 긴 표는 series 값. 나머지 계열은 데이터 순서로 오른쪽에 놓고, 이미 음수인 값은 왼쪽에 둬요. 예: ["반대", "매우 반대"]', neutral: 'layout "diverging": 0선 양쪽에 반씩 놓는 계열. 예: "보통"', percent: 'layout "diverging": 조각마다 그 줄 절댓값 합의 몫(%)', centerLabels: 'layout "diverging"인 가로 막대에 neutral 계열이 없을 때: 줄 이름을 왼쪽 대신 0선 자리의 열에 적어요(인구 피라미드). 양쪽의 1단위 길이가 같아요', annotations: "세로 막대 주석: 목표 구간, 기간, 기준선, 사건, 예측(뒤 막대는 옅게 점선 테두리), 추세선. [{ type, x, y, from, label }]", hidden: HIDDEN },
+    channels: { x: "범주 필드", y: "값 필드. 넓은 표에서는 배열", series: "계열 필드", line: "세로 막대 위에 같은 축으로 그리는 선(목표, 작년 등). 여럿이면 배열. highlight를 정하지 않으면 막대는 회색이고, 계열 필드가 있으면 같은 x의 값을 평균해요", lower: "막대마다 그리는 오차 막대의 아래 끝. 단일 막대와 묶은 막대에만 그려요. 넓은 표에서는 y와 같은 순서의 배열", upper: "오차 막대의 위 끝. lower와 같은 꼴" },
+    options: { aggregate: '같은 x(와 계열)의 행을 합치는 방법: "sum" 더하기, "mean" 평균, "last" 마지막 행, "count" 행 수', layout: '계열 배치 방식. "diverging"은 negative 계열을 0선 왼쪽, 나머지를 오른쪽에 쌓아요(리커트 설문, 찬반, 인구 피라미드)', orientation: '방향. layout "diverging"이면 기본이 가로예요', sort: 'true면 큰 순서로 정렬해요. 계열이 하나면 값, 여럿이면 줄 합계 순이고, 모든 줄의 길이가 같으면(100% 막대) 첫 계열 순이에요. layout "diverging"에서 "positive"나 "negative"면 그쪽 합계가 큰 줄부터', negative: 'layout "diverging": 0선 왼쪽(세로면 아래)에 놓을 계열, 0선에서 바깥 순서. 넓은 표는 y 필드 이름, 긴 표는 series 값. 나머지 계열은 데이터 순서로 오른쪽에 놓고, 이미 음수인 값은 왼쪽에 둬요. 예: ["반대", "매우 반대"]', neutral: 'layout "diverging": 0선 양쪽에 반씩 놓는 계열. 예: "보통"', percent: 'layout "diverging": 조각마다 그 줄 절댓값 합의 몫(%)', centerLabels: 'layout "diverging"인 가로 막대에 neutral 계열이 없을 때: 줄 이름을 왼쪽 대신 0선 자리의 열에 적어요(인구 피라미드). 양쪽의 1단위 길이가 같아요', annotations: "세로 막대 주석: 목표 구간, 기간, 기준선, 사건, 예측(뒤 막대는 옅게 점선 테두리), 추세선, 한 막대에 붙이는 메모. [{ type, x, y, from, label }]", hidden: HIDDEN, hatch: '빗금(사선 줄무늬)으로 그릴 이름. 예상치, 아직 집계 중인 달, 계획처럼 다른 부분을 구분해요. 항목 이름이면 그 막대("last"는 이름과 상관없이 마지막 항목, "forecast"는 예측 주석 구간의 막대), 계열 이름이면 그 계열(범례 표식도), 둘을 함께 적으면 둘이 만나는 한 칸만 빗금이에요. "auto"는 차트가 골라요: 예측 주석이 있으면 그 구간, 없으면 이름이 예상치임을 알리는 것("2025E", "4분기(예상)", "Forecast"). 예: ["Q4"], ["last"], ["forecast"], ["Plan"], ["Q4", "Overseas"], ["auto"]', hatchLabel: HATCH_LABEL, hollow: '빈 막대(속은 옅게, 값 끝에 글자색 선. 강조 막대는 강조색)로 그릴 이름. 계획이나 목표를 채운 실적과 구분해요. 항목 이름이면 그 막대, 계열 이름이면 그 계열(범례 표식도), 둘을 함께 적으면 둘이 만나는 한 칸만 빈 막대예요. "auto"는 계획임을 알리는 이름을 골라요: 계획, 목표, 예산 한 낱말인 항목이나 계열, 또는 기간 뒤에 그 낱말이 붙은 이름("2026 plan", "FY26 budget", "4분기 목표")이고, 항목을 먼저 봐요. 여기서 "last"는 이름일 뿐이에요. 빈 막대 위에도 빗금(hatch)을 그릴 수 있어요. 예: ["2026 plan"], ["Target"], ["auto"]', hollowLabel: '빈 막대의 뜻(한두 단어, 예: "계획"). 빈 막대가 그려지면 카드 범례에 빈 막대 표식과 이 말이 한 줄 더 들어가요. 적지 않으면 "auto"가 이름으로 항목을 고를 때 그 이름의 낱말을 차트 언어로 적어 그 줄을 직접 넣고("계획", "목표", "예산", 섞이면 "계획". 계열을 통째로 고르면 그 계열의 범례 표식이 이미 빈 막대예요), ""를 적으면 넣지 않아요. card.legend가 없으면 이 한 줄만 보이고, 이 줄이 있으면 card.legend "toggle"도 보통 범례예요', overlap: '묶은 막대에서 계획과 실적을 한 자리에 겹쳐 그려 실적을 계획에 견줘 읽게 해요. "inside"는 실적을 계획 안의 절반 폭 막대로, "line"은 실적 막대만 두고 계획을 가로지르는 선으로 그려요(불릿 그래프의 목표). 계획은 빈 막대로 그리는 계열 하나(hollow 옵션이 없으면 hollow "auto"처럼 계획, 목표, 예산이라는 이름의 계열)이고, 첫 번째 다른 계열과 짝을 지어요. 나머지 계열은 제자리에 있어요', limit: LIMIT, limitLabel: LIMIT_LABEL },
     example: { data: S.barSampleKo, encoding: { x: "quarter", y: "revenue", series: "team" }, options: { layout: "stacked", highlight: "해외" }, card: { subtitle: "분기별 매출(억 원)", takeaway: "해외 비중이 매 분기 커져요", legend: "auto" } },
   },
   radialBar: {
@@ -230,7 +235,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "값이 하나뿐일 때",
     why: "막대 두 개보다 잉크가 적고 차이 자체가 선 길이로 보여요.",
     channels: { label: "항목 이름 필드", start: "이전 값", end: "이후 값" },
-    options: { labels: "범례 이름 [이전, 이후]", sort: "이후 값 순 정렬", zero: "축에 0 포함" },
+    options: { labels: "범례 이름 [이전, 이후]", sort: "이후 값 순 정렬", zero: "축에 0 포함", arrow: "점 두 개 대신 시작 값에서 끝 값으로 가는 화살표로 그리기" },
     example: { data: S.dumbbellSampleKo, encoding: { label: "region", start: "before", end: "after" }, options: { labels: ["2024", "2025"], unit: "%" }, card: { subtitle: "지역별 구매 전환율(%)", takeaway: "서울이 가장 크게 올랐어요" } },
   },
   lollipop: {
@@ -248,7 +253,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "점이 수천 개를 넘어 겹칠 때(바이올린이나 릿지라인이 맞아요)",
     why: "평균에 가려진 값 하나하나를 보여 주고, 그룹마다 중앙값을 표시해요.",
     channels: { value: "값 필드", group: "그룹(행) 필드", label: "점 이름" },
-    options: { radius: "점 반지름", showMedian: "그룹 중앙값 표시", canvasThreshold: "점이 이보다 많으면 캔버스로 그려요" },
+    options: { radius: "점 반지름", showMedian: "그룹 중앙값 표시", canvasThreshold: "점이 이보다 많으면 캔버스로 그려요", layout: '"swarm" 은 점이 겹치지 않게 펼치고, "strip" 은 그룹의 모든 점을 한 줄에 반투명으로 찍어 몰린 곳이 진하게 보여요' },
     example: { data: S.beeswarmSampleKo, encoding: { value: "minutes", group: "plan", label: "id" }, options: { unit: "분" }, card: { subtitle: "플랜별 하루 사용 시간(분)", takeaway: "프로 플랜은 퍼짐도 커요" } },
   },
   ridgeline: {
@@ -284,7 +289,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "기간이 한 달보다 짧을 때",
     why: "하루를 칸 하나로 그려요. 주 단위로 왼쪽부터 채워지고, 여러 해면 연도마다 줄을 나눠요.",
     channels: { date: "날짜 필드", value: "값 필드" },
-    options: { weekStart: "주 시작 요일(0 일요일, 1 월요일)", gap: "칸 간격(px)", canvasThreshold: "날짜가 이보다 많으면 캔버스로 그려요", dayFirst: DAY_FIRST, colorReverse: "가장 작은 값을 가장 진하게 칠해요(1위가 진해야 하는 순위 데이터). 기본 강조도 가장 작은 값으로 옮겨요", colorCenter: "가장 옅은 색이 되는 값. 그보다 크면 강조색, 작으면 회색으로 칠해서 손익처럼 그 값을 기준으로 나눠요(예: 0)", colorSteps: "부드러운 색 대신 이 수만큼 단계로 나눠 칠해요. 히트맵 범례도 단계마다 보여요" },
+    options: { weekStart: "주 시작 요일(0 일요일, 1 월요일)", gap: "칸 간격(px)", canvasThreshold: "날짜가 이보다 많으면 캔버스로 그려요", dayFirst: DAY_FIRST, colorReverse: "가장 작은 값을 가장 진하게 칠해요(1위가 진해야 하는 순위 데이터). 기본 강조도 가장 작은 값으로 옮겨요", colorCenter: "가장 옅은 색이 되는 값. 그보다 크면 강조색, 작으면 회색으로 칠해서 손익처럼 그 값을 기준으로 나눠요(예: 0)", colorSteps: "부드러운 색 대신 이 수만큼 단계로 나눠 칠해요. 히트맵 범례도 단계마다 보여요", colorScale: COLOR_SCALE },
     example: { data: S.calendarSample, encoding: { date: "date", value: "commits" }, options: { unit: "회" }, card: { subtitle: "2025년 하루 커밋 수", takeaway: "주말은 조용해요" } },
   },
   bump: {
@@ -302,7 +307,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
     avoidWhen: "청중이 사분위에 익숙하지 않을 때(비스웜이 쉬워요)",
     why: "variant 하나로 박스, 바이올린, 둘 다, 빗방울 구름(반쪽 밀도 곡선, 얇은 상자, 표본마다 점) 중에서 골라요. 중앙값에서 위아래로 펼쳐지며 등장해요.",
     channels: { group: "그룹 필드", value: "값 필드" },
-    options: { variant: "모양", outliers: "이상값 점 표시. 빗방울 구름은 점이 모든 표본을 보여 주므로 무시해요", zero: "축에 0 포함", whiskers: "수염 끝 백분위 [낮은 쪽, 높은 쪽]. 예: [5, 95]. 없으면 사분위 범위의 1.5배 안에서 가장 먼 값" },
+    options: { variant: "모양", outliers: "이상값 점 표시. 빗방울 구름은 점이 모든 표본을 보여 주므로 무시해요", zero: "축에 0 포함", whiskers: "수염 끝 백분위 [낮은 쪽, 높은 쪽]. 예: [5, 95]. 없으면 사분위 범위의 1.5배 안에서 가장 먼 값", limit: LIMIT, limitLabel: LIMIT_LABEL },
     example: { data: S.boxSample, encoding: { group: "api", value: "ms" }, options: { unit: "ms", variant: "box" }, card: { subtitle: "API별 응답 시간(ms)", takeaway: "결제 API가 가장 느려요" } },
   },
   parallel: {
@@ -353,6 +358,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
       legendLabels: "범례 양끝 이름",
       colorReverse: "가장 작은 값을 가장 진하게 칠해요(1위가 진해야 하는 순위 데이터). 기본 강조도 가장 작은 값으로 옮겨요",
       colorSteps: "색 단계 수. 범례도 단계마다 보여요",
+      colorScale: COLOR_SCALE,
       labels: '한국 격자의 지역 이름 언어. 타일, 툴팁, 스크린리더 문장과 표가 같이 따라요. "auto"면 타일에 맞은 지역 값에 한글이 있을 때 한국어 이름("서울"), 아니면 locale 언어예요. 숫자와 나머지 글자는 locale을 따르고, 직접 만든 격자는 자기 label을 써요',
     },
     example: { data: S.tileMapSampleKo, encoding: { region: "sido", value: "rate" }, options: { unit: "%" }, card: { subtitle: "시도별 다음 날 배송이 되는 주소 비율(%)", takeaway: "세종이 98%로 가장 높아요" } },
@@ -373,6 +379,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
       colorReverse: "가장 작은 값을 가장 진하게 칠해요(1위가 진해야 하는 순위 데이터). 기본 강조도 가장 작은 값으로 옮겨요",
       colorCenter: "이 값이 가장 옅어요. 위는 강조색, 아래는 회색이라 늘고 준 값이 갈려요(예: 0)",
       colorSteps: "색 단계 수. 범례도 단계마다 보이고, 단계에 올리면 그 단계 지역만 남아요",
+      colorScale: COLOR_SCALE,
       ranking: '지도 옆 가장 높은 곳과 낮은 곳 목록. "auto"는 차트 폭이 600px 이상일 때만 보여요',
       labels: '한국 지도의 지역 이름 언어. "auto"면 맞은 지역 값에 한글이 있을 때 한국어 이름, 아니면 locale 언어예요',
     },
@@ -443,7 +450,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
   symbolMap: {
     summary: "옅은 지도 위 지점마다 원 하나, 원의 넓이가 값에 비례",
     useWhen: "도시별 사용자, 매장별 매출, 데이터센터별 트래픽처럼 값이 지점에 있고 절대량을 바로 견줘야 할 때",
-    avoidWhen: "지역 전체의 비율일 때(choropleth), 또는 지점이 너무 많고 가까워 원끼리 덮을 때(먼저 묶어 주세요)",
+    avoidWhen: '지역 전체의 비율일 때(choropleth), 또는 지점이 너무 많고 가까워 원끼리 덮을 때(먼저 묶거나 shape "spike"로 가는 스파이크를 그려 주세요)',
     why: "원의 넓이가 값을 따라서(제곱근 반지름, 바닥과 천장) 단계구분도처럼 넓은 지역이 작은 양을 무겁게 보이게 하지 않아요. 작은 원을 큰 원 위에 그려 가려지지 않고, 가장 큰 곳만 강조색이고, 기준 원 두세 개로 된 작은 크기 범례를 둬요. 자리는 경도와 위도, 좌표가 없으면 지도의 지역 이름(나라, 주)이에요. 도시 목록은 싣지 않아서 도시는 좌표가 필요해요.",
     channels: { lon: '경도(도, -180~180). 기본 필드 "lon"', lat: '위도(도, -90~90). 기본 필드 "lat"', size: "값. 원의 넓이가 비례해요. 없으면 모든 원이 같은 크기예요", label: "지점 이름", region: "options.map의 지역 이름이나 코드(나라, 주). 경위도가 없는 행은 그 지역 가운데에 원을 놓아요", group: "묶음 필드(묶음마다 색 하나)" },
     options: {
@@ -451,9 +458,10 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
       focus: "세계 지도의 한 지역만 잘라 크게 보여요. 밖의 지점은 빼요",
       featureId: "지역 id가 든 GeoJSON 속성",
       featureName: "지역 이름이 든 GeoJSON 속성",
-      sizeRange: "원 반지름 범위 [가장 작은 값, 가장 큰 값](px). 없으면 폭에 맞춰요. 가장 큰 반지름은 차트 짧은 변의 1/8까지예요",
+      shape: '"circle"은 원의 넓이로, "spike"는 값에 비례하는 세로 가시의 높이로 그려요. 가시는 곳이 몰려도 덜 겹쳐요',
+      sizeRange: '크기 범위 [가장 작은 값, 가장 큰 값](px): 원의 반지름, shape가 "spike"면 가시의 높이예요(가장 작은 값은 아주 작은 값도 보이게 해요). 없으면 폭에 맞추고, 가장 높은 가시는 지도 높이의 1/4쯤이에요. 가장 큰 반지름은 차트 짧은 변의 1/8까지, 가장 높은 가시는 차트 높이의 절반까지예요',
       center: '세계 지도의 가운데. "auto"는 지도 끝에 걸리는 지점이 적은 쪽, "atlantic"은 경도 0, "pacific"은 경도 150을 가운데에 두고 대서양에서 잘라요. focus나 다른 지도에서는 쓰지 않아요',
-      legend: "크기 범례(기준 원 두세 개) 표시",
+      legend: "크기 범례(기준 원이나 가시 두세 개) 표시",
     },
     example: { data: S.symbolMapKrSampleKo, encoding: { size: "users", label: "city" }, options: { format: "compact" }, card: { subtitle: "도시별 월간 활성 사용자", takeaway: "사용자의 37%가 서울에 있어요" } },
   },
@@ -510,6 +518,7 @@ export const KO_CHARTS: Record<string, ChartTextKo> = {
       show: '"rate"는 칸에 남은 비율을, "count"는 남은 사람 수를 적어요(사람 수를 알 때만). 색은 언제나 비율로 칠해요',
       average: "맨 위 평균 행: 그 기간에 닿은 코호트만 세어 남은 사람 합을 크기 합으로 나눠요(사람 수를 모르면 비율의 단순 평균)",
       colorSteps: "색 단계 수. 범례도 단계마다 보여요",
+      colorScale: COLOR_SCALE,
       showValues: '칸 안 값. "auto"면 들어갈 때만 보여요',
       legend: "색 범례 표시",
       legendLabels: "범례 양끝 이름",
@@ -612,7 +621,7 @@ export const KO_COMMON_OPTIONS: Record<string, string> = {
 
 /** JSON Schema 고정 글의 한글 (schema.ts의 SCHEMA_TEXT_EN과 같은 자리) */
 export const SCHEMA_TEXT_KO: SchemaText = {
-  spec: "ztd-charts 선언형 차트 스펙: { type, data, encoding, options, card, theme }",
+  spec: "ztd-charts 선언형 차트 스펙: { type, data, encoding, options, card, theme, look }",
   useWhen: "쓸 때",
   avoidWhen: "피할 때",
   data: "객체 배열, 또는 { values }, { csv }, { url } 중 하나",
@@ -626,21 +635,31 @@ export const SCHEMA_TEXT_KO: SchemaText = {
   accent: "강조색으로 칠할 제목 속 단어. 범례 대신 써요",
   download: "브라우저의 내려받기 단추: true면 CSV, SVG, PNG, 또는 고른 목록. SVG, PNG, 정적 HTML에는 그리지 않아요",
   legend: '"auto"면 데이터로 범례를 만들어요. "toggle"이면 브라우저에서 범례를 눌러 계열을 켜고 꺼요(line, area, bar, scatter, timeline의 묶음). 이미지와 정적 HTML에서는 "auto"와 같아요',
+  legendPosition: '"below"(기본)면 범례를 부제 아래 줄에 왼쪽부터 놓아요. "beside"면 한 줄에 들어갈 때 부제 오른쪽에 놓아요',
   takeaway: "이 데이터에서 읽히는 결론 한 문장(영어 약 40자, 한국어 약 25자). 차트 아래 굵게 보이고 길면 줄을 바꿔요. 차트 종류 설명은 넣지 않아요",
   level: '"basic" | "intermediate" | "advanced". 예전 한글 값 "기본" | "중급" | "심화"도 돼요',
   sample: "예시 데이터 표시",
   theme: '토큰 덮어쓰기. 예: { accent: "#00C2FF" }',
+  look: {
+    spec: 'theme 위에 얹는 분위기, 단계, 쓰는 곳, 브랜드 색. 예: { "mood": "print", "step": 2, "place": "report" }',
+    mood: '"print"(흰 종이), "night"(깊은 먹색). 없으면 theme의 토큰을 써요',
+    step: "1이면 색과 모양만(기본), 2면 데이터 도형에 표면도 얹어요(print 결, night 그라데이션)",
+    place: '보는 곳. "daily"(매일 보는 화면)는 2단계여도 평평하게 둬요. surface를 직접 적으면 얹어요',
+    accent: '강조색을 바꿀 브랜드 색. 예: "#E4572E". 강조 글자색, 강조색 위 글자색, 옅은 배경은 이 색에서 대비를 맞춰 만들어요',
+    palette: '"tints"면 회색 채우기(다른 항목)를 강조색의 옅은 단계로 바꿔, 차트가 한 색의 여러 농도로 읽혀요. 없으면 회색 그대로예요',
+    surface: '2단계에서 분위기 기본 표면 대신 쓸 표면: "gradient"(그라데이션), "grain"(결), "dither"(점무늬: 막대마다 제 색의 고운 점무늬로 칠하고 바닥 쪽으로 옅어져요). 1단계에서는 효과가 없어요. 매일 보는 화면에서는 이것을 적어야 표면이 얹혀요',
+  },
   formatObject: "Intl.NumberFormat 옵션 + suffix, prefix",
   annotation: {
-    type: '"band" 칠한 구간 | "line" 기준선 | "event" 사건 표시 | "forecast" 이 x부터 점선 | "trend" 추세선(최소제곱) | "weekends" 주말 음영(날짜 x)',
-    x: "event: x 값. band: x 구간 [시작, 끝]",
-    y: "line: y 값. band: y 구간 [아래, 위]",
+    type: '"band" 칠한 구간 | "line" 기준선 | "event" 사건 표시 | "forecast" 이 x부터 점선 | "trend" 추세선(최소제곱) | "weekends" 주말 음영(날짜 x) | "note" 한 점에 붙이는 짧은 메모(선, 영역, 세로 막대)',
+    x: "event, note: x 값. band: x 구간 [시작, 끝]",
+    y: "line: y 값. band: y 구간 [아래, 위]. note: 점의 y(없으면 그 x의 강조 계열 값이나 막대 꼭대기)",
     from: "forecast: 예측이 시작하는 x 값",
   },
   facet: {
     spec: "작은 여러 개: 필드 하나의 값마다 같은 차트를 한 칸씩 격자로 그리고, 짚은 자리를 모든 칸이 함께 보여 줘요. 계열이 너무 많아 한 차트로 읽기 어려울 때 써요",
     by: '나눌 필드. 예: "region". 값이 처음 나오는 순서로 값마다 패널 하나, 24개까지',
-    columns: "한 줄 패널 수의 최대값. 없으면 패널 폭 140px 이상으로 들어가는 만큼",
+    columns: "한 줄 패널 수의 최대값. 없으면 패널 폭 140px 이상(가로 막대는 300px 이상)으로 들어가는 만큼",
     scale: '"shared"(기본)면 모든 패널이 같은 값 축(날짜, 숫자 x 범위도)을 써서 높이를 견줄 수 있어요. "free"면 패널마다 자기 데이터에 맞추고 값 축 글자를 모두 그려요',
   },
 };

@@ -340,7 +340,7 @@ describe("NetworkChart", () => {
     for (const theme of ["light", "dark"] as const) {
       const svg = renderSpecToSVG({ ...spec, card: { title: "t", legend: "auto" } }, { width: 720, theme });
       const at = svg.indexOf("<svg x=");
-      const legend = new Map([...svg.slice(0, at).matchAll(/<text [^>]*>([^<]*)<\/text><rect [^>]*fill="([^"]+)"/g)].map((m) => [m[1], m[2]]));
+      const legend = new Map([...svg.slice(0, at).matchAll(/<rect [^>]*width="14" height="14"[^>]*fill="([^"]+)"[^>]*\/><text [^>]*>([^<]*)<\/text>/g)].map((m) => [m[2], m[1]]));
       const body = svg.slice(at);
       const dotOf = (name: string) => {
         const lab = [...body.matchAll(/<circle class="ztd-mark" cx="([\d.]+)" cy="[\d.]+" r="[\d.]+" fill="([^"]+)"/g)];

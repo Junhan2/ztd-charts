@@ -6,7 +6,7 @@ import { dayFirstOf, formatDate, isoDay, toDate, type DayFirstProps } from "../c
 import { resolveHighlight } from "../core/highlight";
 import { lazyArray } from "../core/lazy";
 import type { Mark } from "../core/motion";
-import { colorScaleOf, scaleSwatch, scaleT } from "../core/palette";
+import { colorScaleOf, heatColor, scaleSwatch, scaleT } from "../core/palette";
 import { extent, robustMax } from "../core/scale";
 import { textWidth } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
@@ -40,6 +40,8 @@ export interface CalendarHeatmapProps<T = Row> extends BaseChartProps<T>, DayFir
   colorCenter?: number;
   /** Paints in this many discrete steps instead of a smooth scale (2~12) */
   colorSteps?: number;
+  /** "heat" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). Default "accent" (the accent colour at different strengths) */
+  colorScale?: "accent" | "heat";
 }
 
 interface Day<T> {
@@ -131,7 +133,7 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
   const x0 = leftW + Math.max(0, (W - leftW - gridW) / 2);
   const span = Math.max(1e-9, top95 - Math.min(0, mn)) || 1;
   // Color scale options. With a center value, the side farther from it (95th percentile) sets the end
-  const scale = useMemo(() => colorScaleOf(props.colorReverse, props.colorCenter, props.colorSteps), [props.colorReverse, props.colorCenter, props.colorSteps]);
+  const scale = useMemo(() => colorScaleOf(props.colorReverse, props.colorCenter, props.colorSteps, props.colorScale), [props.colorReverse, props.colorCenter, props.colorSteps, props.colorScale]);
   const center = scale.center;
   const dev = useMemo(() => (center === undefined ? 0 : Math.max(1e-9, robustMax(days.filter((d) => d.value).map((d) => Math.abs(d.value - center))))), [days, center]);
   /** Position of a cell's color: 0~1 (a scale that continues through negative days), or -1~1 with a center value. Shared by the SVG cells and the canvas */
@@ -171,7 +173,7 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
   if (c.active !== null && days[c.active]) {
     const d = days[c.active];
     const q = pos(d);
-    tip = { x: q.x + cell / 2, y: q.y, title: events[c.active].label, rows: [{ label: c.t.value, value: Number.isFinite(d.value) ? c.fv(d.value) : "-", color: p.paint("accent") }] };
+    tip = { x: q.x + cell / 2, y: q.y, title: events[c.active].label, rows: [{ label: c.t.value, value: Number.isFinite(d.value) ? c.fv(d.value) : "-", color: scale.heat && d.value ? scaleSwatch(p, tOf(d.value), MIN_OPACITY, scale).raw : p.paint("accent") }] };
   }
 
   const pending = c.pending;
@@ -278,7 +280,9 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
         const d = days[k];
         if (d.value) {
           const pos = scaleT(tOf(d.value), scale);
-          (pos < 0 ? negBins : accBins)[Math.round((MIN_OPACITY + (1 - MIN_OPACITY) * Math.min(1, Math.abs(pos))) * LEVELS)].push(k);
+          // On the heat scale the level is the colour, painted opaque
+          const level = scale.heat && pos >= 0 ? Math.min(1, pos) : MIN_OPACITY + (1 - MIN_OPACITY) * Math.min(1, Math.abs(pos));
+          (pos < 0 ? negBins : accBins)[Math.round(level * LEVELS)].push(k);
         } else softBins.push(k);
         if (hi.has(d.i)) marked.push(k);
       }
@@ -296,10 +300,12 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
       shapes(softBins);
       ctx.fill();
       for (const [bins, col] of [[accBins, acc], [negBins, neg]] as const) {
+        const heat = scale.heat && bins === accBins;
         ctx.fillStyle = col;
-        for (let b = 1; b <= LEVELS; b++) {
+        for (let b = heat ? 0 : 1; b <= LEVELS; b++) {
           if (!bins[b].length) continue;
-          ctx.globalAlpha = b / LEVELS;
+          if (heat) ctx.fillStyle = heatColor(p.theme.panel, b / LEVELS);
+          else ctx.globalAlpha = b / LEVELS;
           shapes(bins[b]);
           ctx.fill();
         }
@@ -356,11 +362,12 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
       }
       ctx.globalAlpha = 1;
     };
-  }, [days, weeks, x0, step, gap, blockH, cell, hi, W, H, p.theme.accent, p.theme.neutralSoft, p.theme.ink, p.theme.neutralStrong, scale, tOf]);
+  }, [days, weeks, x0, step, gap, blockH, cell, hi, W, H, p.theme.accent, p.theme.neutralSoft, p.theme.ink, p.theme.neutralStrong, p.theme.panel, scale, tOf]);
 
   return (
     <ChartFrame
       c={c}
+      surface={false}
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={desc}

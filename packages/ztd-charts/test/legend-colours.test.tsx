@@ -19,10 +19,10 @@ const tags = (body: string, tag: string) => [...body.matchAll(new RegExp(`<${tag
 const painted = (c?: string): c is string => !!c && c !== "none" && c !== "transparent";
 /** Card background color (dot borders, line outlines, empty cells). It is not a series color, so it is left out */
 const PANEL = { light: lightTheme.panel, dark: darkTheme.panel };
-/** Legend (label → color) and chart body. The server legend places items from the right on each line, so it is read by pairing each item with its label */
+/** Legend (label → color) and chart body. Each legend item is a mark (a 14px square, or a line with an optional dot) followed by its label */
 function parts(svg: string) {
   const at = svg.indexOf("<svg x=");
-  const legend = new Map([...svg.slice(0, at).matchAll(/<text [^>]*>([^<]*)<\/text>(?:<rect [^>]*fill="([^"]+)"|<line [^>]*stroke="([^"]+)")/g)].map((m) => [m[1], m[2] ?? m[3]]));
+  const legend = new Map([...svg.slice(0, at).matchAll(/(?:<rect [^>]*width="14" height="14"[^>]*fill="([^"]+)"[^>]*\/>|<line [^>]*stroke="([^"]+)"[^>]*\/>(?:<circle [^>]*\/>)?)<text [^>]*>([^<]*)<\/text>/g)].map((m) => [m[3], m[1] ?? m[2]]));
   return { legend, body: svg.slice(at) };
 }
 /** Fills of painted paths in drawing order (series order for a single-category bar, pie and marimekko) */
@@ -71,7 +71,8 @@ describe("card legend color = drawn color (5 and 6 series, both themes)", () => 
     for (const options of [{}, { reorder: false }]) expectSame((all) => ({ type: "stream", data: rows(all), encoding: { x: "x", y: "v", series: "s" }, options }), (_s, all, _t, body) => tags(body, "path").filter((e) => painted(attr(e, "fill"))).map((e) => ({ f: attr(e, "fill"), t: thick(attr(e, "d")!) })).sort((a, b) => a.t - b.t).map((l) => l.f).slice(0, all.length));
   });
   it("pie and donut: categorical, and colorMode emphasis, which paints only the highlight", () => {
-    for (const type of ["pie", "donut"]) for (const colorMode of [undefined, "emphasis"]) expectSame((all) => ({ type, data: all.map((label, i) => ({ label, value: 40 - i * 3 })), encoding: { label: "label", value: "value" }, options: { ...(type === "donut" && { legend: "none" }), ...(colorMode && { colorMode }) } }), (_s, all, _t, body) => pathFills(body).slice(0, all.length));
+    // Each keeps a card legend only without its own names: the pie with labelMode "percent", the donut with legend "none"
+    for (const type of ["pie", "donut"]) for (const colorMode of [undefined, "emphasis"]) expectSame((all) => ({ type, data: all.map((label, i) => ({ label, value: 40 - i * 3 })), encoding: { label: "label", value: "value" }, options: { ...(type === "pie" && { labelMode: "percent" }), ...(type === "donut" && { legend: "none" }), ...(colorMode && { colorMode }) } }), (_s, all, _t, body) => pathFills(body).slice(0, all.length));
   });
   it("waffle", () => {
     expectSame((all) => ({ type: "waffle", data: all.map((label, i) => ({ label, value: 40 - i * 3 })), encoding: { label: "label", value: "value" } }), (_s, all, theme, body) => [...new Set(tags(body, "rect").map((e) => attr(e, "fill")).filter((f) => painted(f) && f !== PANEL[theme]))].slice(0, all.length));

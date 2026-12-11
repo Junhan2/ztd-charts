@@ -20,10 +20,10 @@
 </p>
 
 <p align="center">
-  <a href="https://charts.ztd.app/docs/docs/"><b>Docs</b></a> ·
-  <a href="https://charts.ztd.app/docs/">Gallery</a> ·
-  <a href="https://charts.ztd.app/docs/examples/">Example dashboards</a> ·
-  <a href="https://charts.ztd.app/docs/playground/">Playground</a> ·
+  <a href="https://charts.ztd.app/docs/"><b>Docs</b></a> ·
+  <a href="https://charts.ztd.app/charts/">Gallery</a> ·
+  <a href="https://charts.ztd.app/examples/">Example dashboards</a> ·
+  <a href="https://charts.ztd.app/playground/">Playground</a> ·
   <a href="README.ko.md">한국어</a>
 </p>
 
@@ -36,7 +36,7 @@
 - **Each card says one thing.** One item takes the accent color and the rest stay neutral, with a bold takeaway under the chart, so a reader sees the point before reading the axes.
 - **Motion that explains.** Charts draw in as they scroll into view, move on from where they are when the data changes, and let you drag over a range to read its change, high and low.
 - **Accessible by default.** Keyboard navigation, a screen reader description and data table for every chart, reduced motion, and every label at WCAG AA contrast.
-- **Small, with nothing else to install.** React is the only peer dependency. A chart with the shared core is about 12 to 26 kB Brotli, and very large data switches to canvas on its own.
+- **Small, with nothing else to install.** React is the only peer dependency. A chart with the shared core is about 12 to 29 kB Brotli, and very large data switches to canvas on its own.
 - **Ready for AI.** Every chart is also a JSON spec with a public JSON Schema, and a CLI, an MCP server and an agent skill validate it and render it to PNG, SVG or HTML.
 - **English and Korean.** en-US by default. `locale="ko-KR"` switches number formats (1.2만, 3.4억) and chart text to Korean.
 
@@ -49,6 +49,8 @@
 ```bash
 npm i ztd-charts
 ```
+
+Or `pnpm add ztd-charts`, `yarn add ztd-charts`, `bun add ztd-charts`.
 
 ```tsx
 import { ChartCard, PieChart } from "ztd-charts";
@@ -90,7 +92,7 @@ import { Chart } from "ztd-charts";
 
 ## 47 charts
 
-<a href="https://charts.ztd.app/docs/"><img src="docs/readme/gallery-en.png" width="100%" alt="All 47 charts in the light theme, from pie and donut to the KPI table, cohort chart and horizon chart"></a>
+<a href="https://charts.ztd.app/charts/"><img src="docs/readme/gallery-en.png" width="100%" alt="All 47 charts in the light theme, from pie and donut to the KPI table, cohort chart and horizon chart"></a>
 
 | Group | Charts |
 |---|---|
@@ -104,7 +106,7 @@ import { Chart } from "ztd-charts";
 | Map | Tile grid map, choropleth map, symbol map, flow map |
 | KPI | Gauge · Bullet · Radial bar · KPI table |
 
-Each chart has a page with a live demo, its props and copyable code in the [gallery](https://charts.ztd.app/docs/). Why each one made the cut, and what was left out, is in the [chart catalog](docs/catalog.md).
+Each chart has a page with a live demo, its props and copyable code in the [gallery](https://charts.ztd.app/charts/). Why each one made the cut, and what was left out, is in the [chart catalog](docs/catalog.md).
 
 ## Use it with AI
 
@@ -116,6 +118,8 @@ claude mcp add ztd-charts -- npx -y ztd-charts-mcp
 npx ztd-charts-cli suggest sales.csv --out-dir charts
 npx ztd-charts-cli render donut.json --out donut.png --theme light --scale 2
 ```
+
+With pnpm or bun, use `pnpm dlx` or `bunx` in place of `npx` (and `npx -y`).
 
 The MCP server lists charts, returns a chart's schema and example, validates a spec with suggestions for wrong fields, renders it to PNG, SVG and React code, and suggests charts from CSV, rows or a URL. The [agent skill](skills/ztd-charts/SKILL.md) walks an agent from picking a chart to a checked preview, and [llms.txt](llms.txt) gives a model the whole library in one file.
 
@@ -130,7 +134,7 @@ The MCP server lists charts, returns a chart's schema and example, validates a s
 ## Learn more
 
 - [Guide](docs/guide.md): common props, cards and grid, theme tokens, animation and interaction, accessibility, connecting data (REST, CSV, Supabase, Google Sheets, Postgres), the JSON spec, the CLI, the MCP server and development
-- [Docs site](https://charts.ztd.app/docs/docs/): every chart with a live demo, five example dashboards, data connection and a playground
+- [Docs site](https://charts.ztd.app/docs/): every chart with a live demo, five example dashboards, data connection and a playground
 - [QA report](docs/QA-report.md): screenshots, contrast, frame rate, a 10,000-point stress test and bundle sizes
 - Coming from `@junhanlee/chart-kit`? See [Migrating](docs/guide.md#migrating-from-junhanleechart-kit).
 

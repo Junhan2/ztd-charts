@@ -15,11 +15,12 @@ function fail(msg: string, code = 1): never {
   process.exit(code);
 }
 
+/** The spec in a file, or in standard input when the file is "-" (cat spec.json | ztd-charts validate -) */
 function readSpec(file: string): ChartSpec {
   if (!file) fail(t.needSpec);
-  if (!existsSync(file)) fail(t.noFile(file));
+  if (file !== "-" && !existsSync(file)) fail(t.noFile(file));
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as ChartSpec;
+    return JSON.parse(readFileSync(file === "-" ? 0 : file, "utf8")) as ChartSpec;
   } catch (e) {
     fail(t.badJson((e as Error).message));
   }

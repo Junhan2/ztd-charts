@@ -9,7 +9,7 @@ import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData 
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { hasField, numGetter, strGetter } from "../data/accessor";
-import { dimensionLinks, SANKEY_MAX_DIMENSIONS, sankeyLayout, sankeyLinkPath, type SankeyLink, type SankeyNode, type SankeyNodeIn } from "../layout/sankey";
+import { dimensionLinks, SANKEY_MAX_DIMENSIONS, sankeyGraph, sankeyLayout, sankeyLinkPath, type SankeyLink, type SankeyNode, type SankeyNodeIn } from "../layout/sankey";
 import { plural, type ChartLang } from "../core/i18n";
 
 const en = {
@@ -27,6 +27,8 @@ const en = {
   other: (n: number) => `Other (${n})`,
   ofTotal: "Share of total",
   through: (nodes: string) => `Through ${nodes}`,
+  /** Flows that go back to a node they came from, left out of the drawing */
+  loops: (n: number, list: string) => `${plural(n, "looping flow")} left out: ${list}`,
 };
 const MSG: Record<ChartLang, typeof en> = {
   en,
@@ -43,6 +45,7 @@ const MSG: Record<ChartLang, typeof en> = {
     other: (n) => `기타 ${n}개`,
     ofTotal: "전체 중 비중",
     through: (nodes) => `${nodes} 경유`,
+    loops: (n, list) => `되돌아가는 흐름 ${n}개 제외: ${list}`,
   },
 };
 
@@ -90,15 +93,23 @@ export function SankeyChart<T = Row>(props: SankeyChartProps<T>) {
   const linksIn = stages ? stages.links : links0;
 
   // Only the layers are read here, so the relaxation passes are skipped.
-  const pre = useMemo(() => sankeyLayout(nodesIn, linksIn, { width: 100, height: 100, iterations: 0 }), [nodesIn, linksIn]);
+  const pre = useMemo(() => sankeyGraph(nodesIn, linksIn), [nodesIn, linksIn]);
   const firstLabels = pre.nodes.filter((n) => n.layer === 0);
   const maxLayer = Math.max(0, ...pre.nodes.map((n) => n.layer));
   const lastLabels = pre.nodes.filter((n) => n.layer === maxLayer && maxLayer > 0);
-  const lw = Math.min(W * 0.22, Math.max(0, ...firstLabels.map((n) => Math.max(textWidth(n.label, 11.5, 700), textWidth(c.fmt(n.value), 10.5)))) + 10);
-  const rw = Math.min(W * 0.22, Math.max(0, ...lastLabels.map((n) => Math.max(textWidth(n.label, 11.5, 700), textWidth(c.fmt(n.value), 10.5)))) + 10);
+  // Room for the first and last stages' names and values (at most 22% of the width with the 10px gap). The names get this room itself:
+  // (room + 10) - 10 can come out a hair smaller ("A" 8.1213 gives 8.121299999999998), and a name that fit exactly was cut to nothing
+  const edgeRoom = (ns: SankeyNode[]) => Math.min(W * 0.22 - 10, Math.max(0, ...ns.map((n) => Math.max(textWidth(n.label, 11.5, 700), textWidth(c.fmt(n.value), 10.5)))));
+  const lroom = edgeRoom(firstLabels);
+  const rroom = edgeRoom(lastLabels);
+  const lw = lroom + 10;
+  const rw = rroom + 10;
+  // Flows that loop back are not drawn (they would run backward over the other flows), so a note names them, the first three with their values
+  const loops = pre.loops;
+  const loopNote = loops.length ? msg.loops(loops.length, `${loops.slice(0, 3).map((q) => `${q.source} → ${q.target} ${c.fv(q.value)}`).join(", ")}${loops.length > 3 ? ", …" : ""}`) : "";
 
-  // Stage columns get their titles in an 18px band above the nodes
-  const top = stages ? 18 : 0;
+  // Stage columns get their titles, and left-out loops their note, in an 18px band above the nodes
+  const top = stages || loopNote ? 18 : 0;
   const layout = useMemo(() => sankeyLayout(nodesIn, linksIn, { width: Math.max(60, W - lw - rw), height: H - 8 - top, x0: lw, y0: 4 + top, nodeWidth: props.nodeWidth ?? 10, nodePadding: props.nodePadding ?? 14 }), [nodesIn, linksIn, W, H, lw, rw, top, props.nodeWidth, props.nodePadding]);
 
   const hiNodes = useMemo(() => {
@@ -178,7 +189,7 @@ export function SankeyChart<T = Row>(props: SankeyChartProps<T>) {
     if (activeLink) return l === activeLink ? 0.8 : 0.12;
     return linkHot(l) ? 0.55 : 0.32;
   };
-  const desc = props.description ?? `${msg.kind}. ${msg.desc(nodeCount, layout.links.length)}: ${[...layout.links].sort((a, b) => b.value - a.value).slice(0, 3).map((l) => `${l.source.label}→${l.target.label} ${c.fv(l.value)}`).join(", ")}.`;
+  const desc = props.description ?? `${msg.kind}. ${msg.desc(nodeCount, layout.links.length)}: ${[...layout.links].sort((a, b) => b.value - a.value).slice(0, 3).map((l) => `${l.source.label}→${l.target.label} ${c.fv(l.value)}`).join(", ")}.${loopNote ? ` ${loopNote}.` : ""}`;
   // Stage titles: the first from the left edge, the last to the right edge, the others centered on their column. Each keeps to its half of the space to its neighbors
   const centers = titles ? titles.map((_, k) => layout.nodes.find((n) => n.layer === k)).map((n) => (n ? (n.x0 + n.x1) / 2 : 0)) : [];
 
@@ -196,6 +207,11 @@ export function SankeyChart<T = Row>(props: SankeyChartProps<T>) {
             );
           })}
         </g>
+      ) : null}
+      {loopNote ? (
+        <Txt x={0} y={9} size={10.5} fill={p.paint("muted")}>
+          {truncate(loopNote, W, 10.5)}
+        </Txt>
       ) : null}
       <g>
         {m.items.map((it) => {
@@ -232,7 +248,7 @@ export function SankeyChart<T = Row>(props: SankeyChartProps<T>) {
         const last = n.layer === maxLayer && maxLayer > 0;
         const lx = first ? n.x0 - 8 : n.x1 + 8;
         const anchor = first ? "end" : "start";
-        const room = first ? lw - 10 : last ? rw - 10 : Math.max(40, (layout.nodes.find((q) => q.layer === n.layer + 1)?.x0 ?? W) - n.x1 - 16);
+        const room = first ? lroom : last ? rroom : Math.max(40, (layout.nodes.find((q) => q.layer === n.layer + 1)?.x0 ?? W) - n.x1 - 16);
         const cy = (n.y0 + n.y1) / 2;
         const two = n.y1 - n.y0 >= 26;
         // Middle-column labels sit on top of the flow bands, so they get a backing in the card background color

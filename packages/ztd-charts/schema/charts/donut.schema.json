@@ -46,6 +46,13 @@
           "minimum": 0.2,
           "maximum": 0.9
         },
+        "sweep": {
+          "description": "Ring length in degrees: 360 for a full ring, 180 for a half ring",
+          "default": 360,
+          "type": "number",
+          "minimum": 180,
+          "maximum": 360
+        },
         "centerValue": {
           "description": "Number in the center: \"total\" | \"highlight\" | a number | null (none)",
           "default": "total"
@@ -73,6 +80,17 @@
           "description": "Keep the n largest slices and group the rest into one \"Other\" slice. The Other slice is never highlighted",
           "type": "number",
           "minimum": 1
+        },
+        "hatch": {
+          "description": "Slices to draw with diagonal stripes, to set them apart: an estimate, a share that is not final. Slice names, \"last\" for the last slice, or \"auto\" for the slices whose names mark an estimate (\"2025E\", \"Other (est.)\", \"Forecast\"). The legend mark carries the stripes too. For example [\"Other\"] or [\"auto\"]",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hatchLabel": {
+          "description": "What the stripes mean, in a word or two (\"Estimate\"). The card legend gets one more line, a striped mark with this text, when something is hatched. Without it, \"auto\" writes that line itself when it picks a forecast range (\"Forecast\") or categories and slices whose names mark an estimate (\"Estimate\"); \"\" leaves the line out. A card with no legend set shows that line alone, and with it card.legend \"toggle\" is a plain legend",
+          "type": "string"
         },
         "height": {
           "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -197,6 +215,9 @@
     },
     "theme": {
       "$ref": "#/$defs/theme"
+    },
+    "look": {
+      "$ref": "#/$defs/look"
     }
   },
   "additionalProperties": false,
@@ -338,12 +359,26 @@
                       "dash",
                       "circle"
                     ]
+                  },
+                  "hatch": {
+                    "type": "boolean"
+                  },
+                  "hollow": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
               }
             }
           ]
+        },
+        "legendPosition": {
+          "enum": [
+            "below",
+            "beside"
+          ],
+          "default": "below",
+          "description": "\"below\" (default) puts the legend on its own rows under the subtitle, starting at the left. \"beside\" puts it to the right of the subtitle while it fits on that row"
         },
         "sample": {
           "anyOf": [
@@ -413,6 +448,55 @@
           }
         }
       ]
+    },
+    "look": {
+      "type": "object",
+      "description": "A mood, step, place and brand colour applied over theme. For example { \"mood\": \"print\", \"step\": 2, \"place\": \"report\" }",
+      "properties": {
+        "mood": {
+          "enum": [
+            "print",
+            "night"
+          ],
+          "description": "\"print\" (off-white sheet) or \"night\" (deep ink). Without it the theme's tokens are used"
+        },
+        "step": {
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "1 draws colours and shapes only (default). 2 also lays a surface on the data marks (print grain, night gradient)"
+        },
+        "place": {
+          "enum": [
+            "daily",
+            "report",
+            "story",
+            "poster"
+          ],
+          "description": "Where the chart is seen. \"daily\" (a screen looked at every day) stays flat even at step 2, unless surface is named"
+        },
+        "accent": {
+          "type": "string",
+          "description": "Brand colour that replaces the accent, such as \"#E4572E\". Accent text, text on the accent and the tint are derived from it with the contrast rules kept"
+        },
+        "palette": {
+          "enum": [
+            "tints"
+          ],
+          "description": "\"tints\" turns the grey fills (other items) into lighter shades of the accent, so the chart reads as one hue in several strengths. Without it they stay grey"
+        },
+        "surface": {
+          "enum": [
+            "gradient",
+            "grain",
+            "dither"
+          ],
+          "description": "The surface at step 2 in place of the mood's own: \"gradient\", \"grain\" or \"dither\" (a fine dot screen in each mark's own colour, fading toward its base). No effect at step 1. In a daily place, naming it turns the surface on"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

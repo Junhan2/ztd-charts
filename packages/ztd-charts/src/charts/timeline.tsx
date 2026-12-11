@@ -5,6 +5,7 @@ import { BrushBand, useChartBrush, useZoom, type BrushProps } from "../core/brus
 import { ChartFrame, Txt } from "../core/ChartFrame";
 import { formatDate, formatDuration, makeTickFormatter, withUnit, type DayFirstProps } from "../core/format";
 import { argMax, nearestIndex } from "../core/geometry";
+import { onDots } from "../core/hatchMark";
 import { HIGHLIGHT_KEYWORDS, resolveHighlight } from "../core/highlight";
 import { plural, type ChartLang } from "../core/i18n";
 import type { Mark } from "../core/motion";
@@ -111,9 +112,9 @@ const STRIP_BAR = LANE_H * 0.62;
 
 /**
  * Time ticks. Short ranges that need minute or second units (tick spacing of 30 minutes or less) and year-level ranges are picked here; everything in between (hours, days, weeks, months, quarters) uses timeTicks, as in the line chart.
- * Year ticks sit on January 1 of years that are multiples of a 1, 2, 5, 10, 20 or 50 year step (2000, 2005, 2010)
+ * Year ticks sit on January 1 of years that are multiples of a 1, 2, 5, 10, 20 or 50 year step (2000, 2005, 2010). A date-only schedule gets no clock ticks: a day or two labels each day
  */
-function clockTicks(t0: number, t1: number, max: number, locale: string): TimeTick[] {
+function clockTicks(t0: number, t1: number, max: number, locale: string, dateOnly: boolean): TimeTick[] {
   const want = (t1 - t0) / Math.max(1, max);
   // Same threshold at which timeTicks switches to year units (tick spacing over six months)
   if (t1 > t0 && want > DAY * 30.44 * 6) {
@@ -128,8 +129,8 @@ function clockTicks(t0: number, t1: number, max: number, locale: string): TimeTi
     }
     if (out.length >= 2) return out;
   }
-  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800].map((s) => s * 1000).find((s) => s >= want);
-  if (!(t1 > t0) || step === undefined) return timeTicks(t0, t1, max, locale);
+  const step = dateOnly ? undefined : [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800].map((s) => s * 1000).find((s) => s >= want);
+  if (!(t1 > t0) || step === undefined) return timeTicks(t0, t1, max, locale, dateOnly);
   const fmt: Intl.DateTimeFormatOptions = step < 60000 ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" };
   // Align to local time (so time zones like +5:30 still get ticks on the hour and half hour)
   const off = new Date(t0).getTimezoneOffset() * 60000;
@@ -451,10 +452,10 @@ export function Timeline<T = Row>(props: TimelineProps<T>) {
   const ticks = useMemo(
     () => {
       const tf = withUnit(makeTickFormatter(userFormat, locale, Math.max(Math.abs(v0), Math.abs(v1))), unit);
-      return fitTickLabels(kind === "number" ? xs.ticks(maxTicks).map((t) => ({ x: xs(t), label: tf(t) })) : clockTicks(v0, v1, maxTicks, locale).map((t) => ({ x: xs(t.t), label: t.label })), -2, W + 2);
+      return fitTickLabels(kind === "number" ? xs.ticks(maxTicks).map((t) => ({ x: xs(t), label: tf(t) })) : clockTicks(v0, v1, maxTicks, locale, dateOnly).map((t) => ({ x: xs(t.t), label: t.label })), -2, W + 2);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kind, maxTicks, v0, v1, x0, x1, W, userFormat, unit, locale],
+    [kind, maxTicks, v0, v1, x0, x1, W, userFormat, unit, locale, dateOnly],
   );
 
   // Reference lines: only those in range. Labels go in the band on top; when a label would overlap the previous one, only the line is drawn
@@ -584,6 +585,8 @@ export function Timeline<T = Row>(props: TimelineProps<T>) {
         const durOut = dur && xa + w + 6 + dw < nextX[k] - 4;
         // For items with a status, the inside of the bar is reserved for the status. Even when the status does not fit, it is not replaced with the duration (so statuses and durations do not mix in the status strip). With the bottom-row status strip, the inside of the bar shows the duration
         const durIn = dur && !durOut && (stripOn || !it.status) && dw + 12 <= w;
+        // A label inside a filled bar takes the dither surface's edge in the bar's colour; an open item's tint keeps its ink label as is
+        const inBar = (label: ReactNode, inside = true) => (inside && !it.open ? onDots(p.theme, sw.fill, label) : label);
         return (
           <g key={mi.key} opacity={op}>
             <rect
@@ -600,16 +603,21 @@ export function Timeline<T = Row>(props: TimelineProps<T>) {
               className="ztd-mark"
               onClick={() => c.click(e)}
             />
-            {status?.text ? (
-              <Txt x={xa + 6} y={y} size={BAR_FONT} weight={600} fill={it.open ? p.paint("ink") : sw.text} opacity={fade}>
-                {status.text}
-              </Txt>
-            ) : null}
-            {durOut || durIn ? (
-              <Txt x={durOut ? xa + w + 6 : xa + w - 6} y={y} anchor={durOut ? "start" : "end"} size={BAR_FONT} weight={isHi ? 800 : 600} fill={durIn ? (it.open ? p.paint("ink") : sw.text) : p.paint(isHi ? "ink" : "muted")} opacity={fade}>
-                {dur}
-              </Txt>
-            ) : null}
+            {status?.text
+              ? inBar(
+                  <Txt x={xa + 6} y={y} size={BAR_FONT} weight={600} fill={it.open ? p.paint("ink") : sw.text} opacity={fade}>
+                    {status.text}
+                  </Txt>,
+                )
+              : null}
+            {durOut || durIn
+              ? inBar(
+                  <Txt x={durOut ? xa + w + 6 : xa + w - 6} y={y} anchor={durOut ? "start" : "end"} size={BAR_FONT} weight={isHi ? 800 : 600} fill={durIn ? (it.open ? p.paint("ink") : sw.text) : p.paint(isHi ? "ink" : "muted")} opacity={fade}>
+                    {dur}
+                  </Txt>,
+                  !!durIn,
+                )
+              : null}
           </g>
         );
       })}

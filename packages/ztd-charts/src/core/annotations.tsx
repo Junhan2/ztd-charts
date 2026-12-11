@@ -3,15 +3,15 @@ import type { Painter } from "../theme/context";
 import { Txt } from "./ChartFrame";
 import type { ChartLang } from "./i18n";
 import { linearFit } from "./geometry";
-import { textWidth, truncate, type Box } from "./text";
+import { textWidth, truncate, wrapLines, type Box } from "./text";
 
 /** One annotation on a chart (options.annotations) */
 export interface Annotation {
-  /** "band" shaded range | "line" horizontal reference line | "event" event marker | "forecast" forecast range | "trend" trend line | "weekends" weekend shading */
-  type: "band" | "line" | "event" | "forecast" | "trend" | "weekends";
-  /** event: the x value. band: the [start, end] x range */
+  /** "band" shaded range | "line" horizontal reference line | "event" event marker | "forecast" forecast range | "trend" trend line | "weekends" weekend shading | "note" a short remark tied to one point */
+  type: "band" | "line" | "event" | "forecast" | "trend" | "weekends" | "note";
+  /** event, note: the x value. band: the [start, end] x range */
   x?: unknown;
-  /** line: the y value. band: the [bottom, top] y range */
+  /** line: the y value. band: the [bottom, top] y range. note: the y of the point (without it, the highlighted series' value or the bar's top at x) */
   y?: number | readonly [number, number];
   /** forecast: the forecast starts at this x (the line turns dashed) */
   from?: unknown;
@@ -53,6 +53,14 @@ export interface AnnotationGeom {
   points?: () => { x: number; y: number }[];
   /** Text boxes the labels avoid (bar value labels). Reference line, forecast and range labels move to a spot with less overlap */
   avoid?: readonly Box[];
+  /** note without y: the pixel y of its point at x (the highlighted series' value on lines, the top of the bar or stack on bars). null draws nothing */
+  noteY?: (x: unknown) => number | null;
+  /** Bars: a note without y goes above the bar first, with a vertical leader and no ring (elsewhere, and on bars with y, a small ring marks the point) */
+  noteAbove?: boolean;
+  /** The drawn series lines notes keep off (lines and areas) */
+  notePaths?: () => NotePath[];
+  /** Marks notes keep off where they can, after lines and text (bars) */
+  noteMarks?: readonly Box[];
 }
 
 type TagSpot = { x: number; y: number; anchor: "start" | "end" };
@@ -96,6 +104,116 @@ function yRange(g: AnnotationGeom, v: readonly unknown[]): [number, number] | nu
 export function forecastX(g: AnnotationGeom, from: unknown): number | null {
   const x = from === undefined ? null : g.xAt(from);
   return x === null || x > g.x1 ? null : Math.max(g.x0, x - (g.edge ? g.half : 0));
+}
+
+/** Note text: the size of the other annotation labels, never under 12px, up to two lines */
+const NOTE_SIZE = 12;
+const NOTE_LINE = 15;
+const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
+
+/** A note's lines: broken at word boundaries, by character for CJK text, at most two, with an ellipsis when longer */
+function noteLines(text: string, maxW: number): string[] {
+  if (!CJK.test(text)) return wrapLines(text, maxW, NOTE_SIZE, 2, 500);
+  let rest = text.trim();
+  const lines: string[] = [];
+  if (textWidth(rest, NOTE_SIZE, 500) > maxW) {
+    let i = 1;
+    while (i < rest.length && textWidth(rest.slice(0, i + 1), NOTE_SIZE, 500) <= maxW) i++;
+    lines.push(rest.slice(0, i).trimEnd());
+    rest = rest.slice(i).trimStart();
+  }
+  return [...lines, truncate(rest, maxW, NOTE_SIZE, 500)];
+}
+
+/** A drawn series line, in pixels. Notes keep off the highlighted one first, then the others */
+export interface NotePath {
+  pts: readonly { x: number; y: number }[];
+  hi: boolean;
+}
+
+/** Length of the segment (x1, y1)-(x2, y2) inside box b (Liang-Barsky clipping) */
+function lengthIn(x1: number, y1: number, x2: number, y2: number, b: Box): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [[-dx, x1 - b.x], [dx, b.x + b.w - x1], [-dy, y1 - b.y], [dy, b.y + b.h - y1]]) {
+    if (p === 0) {
+      if (q < 0) return 0;
+    } else {
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+    }
+  }
+  return t1 > t0 ? Math.hypot(dx, dy) * (t1 - t0) : 0;
+}
+
+/** Pixels of the lines (highlighted or not) that pass under box b, widened by 2px for the stroke and the curve between points */
+function lineUnder(paths: readonly NotePath[], hi: boolean, b: Box): number {
+  const wide = { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 };
+  let n = 0;
+  for (const path of paths) {
+    if (path.hi !== hi) continue;
+    for (let k = 1; k < path.pts.length; k++) n += lengthIn(path.pts[k - 1].x, path.pts[k - 1].y, path.pts[k].x, path.pts[k].y, wide);
+  }
+  return n;
+}
+
+/** A placed note: its box and its leader */
+interface NoteSpot {
+  box: Box;
+  leader: [number, number, number, number];
+}
+
+/** Gap from the ring's centre to where the leader starts (ring radius plus its stroke), and the shortest leader */
+const RING_GAP = 5;
+const MIN_LEADER = 10;
+
+/**
+ * A note's box beside its point, in the eight directions at about 14px and then about 34px (bars without y: straight above the bar first, then above-left and above-right,
+ * with a vertical leader from just above the bar). Each spot is pulled inside the plot. A spot whose leader would be under 10px is used only when no spot allows one.
+ * Spots are compared by the highlighted line they cover, then the other lines, then the text already on the chart and the point, then the marks; the first spot that covers nothing wins
+ */
+function placeNote(g: AnnotationGeom, ax: number, ay: number, w: number, h: number, taken: readonly Box[], above: boolean, ring: boolean): NoteSpot {
+  const spots: { x: number; y: number; up?: boolean }[] = [];
+  for (const d of [14, 34]) {
+    if (above) spots.push({ x: ax - w / 2, y: ay - d - h, up: true }, { x: ax - w + 8, y: ay - d - h, up: true }, { x: ax - 8, y: ay - d - h, up: true });
+  }
+  for (const d of [15, 34]) {
+    const k = d / Math.SQRT2;
+    spots.push({ x: ax + k, y: ay - k - h }, { x: ax - k - w, y: ay - k - h }, { x: ax - w / 2, y: ay - d - h }, { x: ax + d, y: ay - h / 2 }, { x: ax - d - w, y: ay - h / 2 }, { x: ax + k, y: ay + k }, { x: ax - k - w, y: ay + k }, { x: ax - w / 2, y: ay + d });
+  }
+  const paths = g.notePaths?.() ?? [];
+  const point: Box = { x: ax - 6, y: ay - 6, w: 12, h: 12 };
+  let best: NoteSpot | null = null;
+  let bestScore: number[] = [];
+  let bestOk = false;
+  const better = (a: number[], b: number[]) => {
+    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.5) return a[i] < b[i];
+    return false;
+  };
+  for (const s of spots) {
+    const box = { x: Math.max(g.x0, Math.min(g.x1 - w, s.x)), y: Math.max(g.top, Math.min(g.bottom - h, s.y)), w, h };
+    let leader: NoteSpot["leader"];
+    if (s.up && box.x <= ax && ax <= box.x + w && box.y + h < ay) leader = [ax, ay - 2, ax, box.y + h];
+    else {
+      const ex = Math.max(box.x, Math.min(box.x + w, ax));
+      const ey = Math.max(box.y, Math.min(box.y + h, ay));
+      const dist = Math.hypot(ex - ax, ey - ay);
+      const r = ring ? RING_GAP : 2;
+      leader = dist > r ? [ax + ((ex - ax) * r) / dist, ay + ((ey - ay) * r) / dist, ex, ey] : [ax, ay, ex, ey];
+    }
+    const ok = Math.hypot(leader[2] - leader[0], leader[3] - leader[1]) >= MIN_LEADER;
+    const score = [lineUnder(paths, true, box), lineUnder(paths, false, box), taken.reduce((n, o) => n + overlap(box, o), 0) + overlap(box, point) * 4, (g.noteMarks ?? []).reduce((n, o) => n + overlap(box, o), 0)];
+    if (!best || (ok && !bestOk) || (ok === bestOk && better(score, bestScore))) {
+      best = { box, leader };
+      bestScore = score;
+      bestOk = ok;
+    }
+    if (ok && score.every((v) => v <= 0.5)) break;
+  }
+  return best!;
 }
 
 const TEXT = {
@@ -188,6 +306,8 @@ export function AnnotationsOver({ list, g }: { list?: readonly Annotation[]; g: 
   const rows: number[] = [];
   // Reference line, range and forecast labels avoid value labels and labels placed earlier. With no boxes to avoid, the first candidate (the old spot) is used
   const taken: Box[] = [...(g.avoid ?? [])];
+  // Event and trend labels, which notes avoid too (the other labels keep their spots as before)
+  const others: Box[] = [];
   list.forEach((a, i) => {
     if (a.type === "line" && typeof a.y === "number") {
       const yy = g.y(a.y);
@@ -238,6 +358,7 @@ export function AnnotationsOver({ list, g }: { list?: readonly Annotation[]; g: 
       if (row < 0) row = rows.length;
       rows[row] = left + w;
       const yy = g.top + 9 + row * 18;
+      others.push(tagBox(text, left, yy, "start", true));
       nodes.push(
         <g key={i}>
           <line x1={xe} x2={xe} y1={yy + 8} y2={g.bottom} stroke={p.paint("ink")} strokeOpacity={0.45} strokeDasharray="2 3" />
@@ -252,6 +373,7 @@ export function AnnotationsOver({ list, g }: { list?: readonly Annotation[]; g: 
       const { at } = linearFit(pts);
       const xa = pts[0].x;
       const xb = pts[pts.length - 1].x;
+      others.push(tagBox(truncate(a.label ?? tx.trend, 120, 10.5), xb - 2, at(xb) - 11, "end"));
       nodes.push(
         <g key={i}>
           <line x1={xa} x2={xb} y1={at(xa)} y2={at(xb)} stroke={p.paint("muted")} strokeWidth={1.5} strokeDasharray="6 4" strokeLinecap="round" />
@@ -259,6 +381,37 @@ export function AnnotationsOver({ list, g }: { list?: readonly Annotation[]; g: 
         </g>,
       );
     }
+  });
+  // Notes last, so they move around everything the chart already writes, and around each other
+  const avoid = [...taken, ...others];
+  list.forEach((a, i) => {
+    if (a.type !== "note" || !a.label) return;
+    const ax = g.xAt(a.x);
+    const ay = typeof a.y === "number" ? g.y(a.y) : g.noteY ? g.noteY(a.x) : null;
+    if (!inside(g, ax) || ay === null || !Number.isFinite(ay) || ay < g.top - 1 || ay > g.bottom + 1) return;
+    const lines = noteLines(a.label, Math.min(160, Math.max(60, (g.x1 - g.x0) * 0.4)));
+    const w = Math.max(...lines.map((l) => textWidth(l, NOTE_SIZE, 500))) + 12;
+    const h = lines.length * NOTE_LINE + 6;
+    const above = !!g.noteAbove && typeof a.y !== "number";
+    const ring = !above;
+    const { box: b, leader } = placeNote(g, ax, ay, w, h, avoid, above, ring);
+    avoid.push(b);
+    // Positions are kept to a tenth of a pixel
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const [lx1, ly1, lx2, ly2] = leader.map(r1);
+    const [px, py, bx, by, bw] = [r1(ax), r1(ay), r1(b.x), r1(b.y), r1(b.w)];
+    nodes.push(
+      <g key={`n${i}`}>
+        <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={p.paint("muted")} strokeWidth={1} />
+        {ring ? <circle cx={px} cy={py} r={3.5} fill={p.paint("panel")} stroke={p.paint("ink")} strokeWidth={1.5} /> : null}
+        <rect x={bx} y={by} width={bw} height={b.h} rx={5} fill={p.paint("panel")} opacity={0.94} />
+        {lines.map((l, k) => (
+          <Txt key={k} x={bx + 6} y={by + 3 + NOTE_LINE * (k + 0.5)} size={NOTE_SIZE} weight={500} fill={p.paint("ink")}>
+            {l}
+          </Txt>
+        ))}
+      </g>,
+    );
   });
   return (
     <g aria-hidden="true" pointerEvents="none">
@@ -283,6 +436,7 @@ export function describeAnnotations(list: readonly Annotation[] | undefined, lan
       if (a.type === "forecast") return ko ? `${s(a.from)}부터 ${a.label ?? tx.forecast}` : `${a.label ?? tx.forecast.toLowerCase()} from ${s(a.from)}`;
       if (a.type === "trend") return ko ? (a.label ?? "추세선") : (a.label ?? "trend line");
       if (a.type === "weekends") return tx.weekends;
+      if (a.type === "note") return ko ? `${s(a.x)} 메모: ${a.label ?? ""}` : `note at ${s(a.x)}: ${a.label ?? ""}`;
       return "";
     })
     .filter(Boolean);

@@ -767,6 +767,7 @@ export function SkylineChart<T = Row>(props: SkylineChartProps<T>) {
       style={props.style}
       theme={props.theme}
       announce={announce}
+      ownEmpty
       onPointerMove={(px, py, e) => pick(px, py, e.pointerType === "touch")}
       onKey={(e) => {
         const next = rowAfterKey(e.key, hasFront);

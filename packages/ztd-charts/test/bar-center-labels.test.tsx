@@ -70,7 +70,7 @@ describe("bar centerLabels", () => {
         for (const x of L) expect(x, at).toBeCloseTo(L[0], 1);
         for (const x of R) expect(x, at).toBeCloseTo(R[0], 1);
         // Column = widest name + 16px (one-letter names, so the 34% cap does not apply)
-        expect(R[0] - L[0], at).toBeCloseTo(Math.max(...["A", "B", "C", "D"].map((n) => textWidth(n, 11.5, 600))) + 16, 1);
+        expect(R[0] - L[0], at).toBeCloseTo(Math.max(...["A", "B", "C", "D"].map((n) => textWidth(n, 12, 600))) + 16, 1);
         // Each name sits in the middle of the column, and none is left on the left side
         for (const n of ["A", "B", "C", "D"]) {
           const found = texts(h).filter((t) => t.text === n);
@@ -124,7 +124,7 @@ describe("bar centerLabels", () => {
       // The column stops at 34% of the width
       expect(R - L, `${width}`).toBeLessThanOrEqual(width * 0.34 + 0.01);
       const all = texts(h);
-      const names = all.filter((t) => t.size === 11.5);
+      const names = all.filter((t) => t.size === 12);
       expect(names, `${width}`).toHaveLength(5);
       // Every name fits inside the column; a name wider than the column minus 8px on each side is shortened with "…" (the table keeps the full names)
       for (const t of names) {
@@ -133,7 +133,7 @@ describe("bar centerLabels", () => {
         expect(b, `${width} ${t.text}`).toBeLessThanOrEqual(R);
       }
       const shown = [...names].sort((a, b) => a.y - b.y).map((t) => t.text);
-      data.forEach((d, i) => expect(shown[i], `${width} ${d.age}`).toEqual(textWidth(String(d.age), 11.5, 500) <= R - L - 16 ? d.age : expect.stringMatching(/…$/)));
+      data.forEach((d, i) => expect(shown[i], `${width} ${d.age}`).toEqual(textWidth(String(d.age), 12, 500) <= R - L - 16 ? d.age : expect.stringMatching(/…$/)));
       if (width === 280) expect(shown.filter((s) => s.endsWith("…")).length).toBeGreaterThanOrEqual(3);
       expect(ths(h)).toContain("제주특별자치도 서귀포시 · Female");
       // Row totals sit outside the bars and inside the chart
@@ -158,7 +158,7 @@ describe("bar centerLabels", () => {
     const def = CHARTS.find((c) => c.type === "bar")!;
     const shot = (spec: typeof def.example) => summarize(renderSpecToSVG(spec, { width: 720, theme: "dark", frame: false }));
     // The bar entry of render.test.tsx.snap
-    expect(shot(def.example)).toEqual({ paths: 8, rects: 1, circles: 0, lines: 6, sha1: "c59d12c6a69a" });
+    expect(shot(def.example)).toEqual({ paths: 8, rects: 1, circles: 0, lines: 6, sha1: "5c7c7d66a4d8" });
     expect(Object.fromEntries(["grouped", "percent", "horizontal"].map((id) => [id, shot(variantSpec(def, id)!)]))).toEqual(FINGERPRINTS.variants);
     const sum = (h: string) => summarize(h);
     expect({ twins: sum(draw(twins)), percent: sum(draw(twins, { percent: true })), vertical: sum(draw(twins, { orientation: "vertical" })) }).toEqual(FINGERPRINTS.diverging);
@@ -180,13 +180,13 @@ describe("bar centerLabels", () => {
 /** Drawn before centerLabels was added (base d7eff8d): bar variants at 720px dark without frame, and diverging bars at 560px */
 const FINGERPRINTS = {
   variants: {
-    grouped: { paths: 8, rects: 9, circles: 0, lines: 4, sha1: "85f5a174f60f" },
-    percent: { paths: 8, rects: 1, circles: 0, lines: 6, sha1: "4019716bc0c0" },
-    horizontal: { paths: 8, rects: 1, circles: 0, lines: 6, sha1: "364fed5602d7" },
+    grouped: { paths: 8, rects: 9, circles: 0, lines: 4, sha1: "20e1218fc24d" },
+    percent: { paths: 8, rects: 1, circles: 0, lines: 6, sha1: "19035674db82" },
+    horizontal: { paths: 8, rects: 1, circles: 0, lines: 6, sha1: "95b0a300ddc8" },
   },
   diverging: {
-    twins: { paths: 8, rects: 0, circles: 0, lines: 7, sha1: "dfd27a7c8209" },
-    percent: { paths: 8, rects: 0, circles: 0, lines: 4, sha1: "41e06cc13fad" },
-    vertical: { paths: 8, rects: 0, circles: 0, lines: 7, sha1: "3f2730aba055" },
+    twins: { paths: 8, rects: 0, circles: 0, lines: 7, sha1: "3b1b90e50f2e" },
+    percent: { paths: 8, rects: 0, circles: 0, lines: 4, sha1: "83333e5295bd" },
+    vertical: { paths: 8, rects: 0, circles: 0, lines: 7, sha1: "f1f74a1b0145" },
   },
 };

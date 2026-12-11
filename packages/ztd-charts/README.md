@@ -2,7 +2,7 @@
 
 Animated, accessible React charts that read like a report. 47 charts in pure SVG with no runtime dependencies, and a JSON spec your AI agent can write.
 
-[Website](https://charts.ztd.app) · [Gallery](https://charts.ztd.app/docs/) · [Docs](https://charts.ztd.app/docs/docs/) · [Example dashboards](https://charts.ztd.app/docs/examples/) · [GitHub](https://github.com/Junhan2/ztd-charts) · [한국어](https://github.com/Junhan2/ztd-charts/blob/main/README.ko.md)
+[Website](https://charts.ztd.app) · [Gallery](https://charts.ztd.app/charts/) · [Docs](https://charts.ztd.app/docs/) · [Example dashboards](https://charts.ztd.app/examples/) · [GitHub](https://github.com/Junhan2/ztd-charts) · [한국어](https://github.com/Junhan2/ztd-charts/blob/main/README.ko.md)
 
 ![A dashboard built with ztd charts in the light theme: active users, visit to purchase, conversions, quarterly revenue, viewing hours and share price](https://raw.githubusercontent.com/Junhan2/ztd-charts/main/docs/readme/hero-en.png)
 
@@ -11,7 +11,7 @@ Animated, accessible React charts that read like a report. 47 charts in pure SVG
 - **Each card says one thing.** One item takes the accent color and the rest stay neutral, with a bold takeaway under the chart, so a reader sees the point before reading the axes.
 - **Motion that explains.** Charts draw in as they scroll into view, move on from where they are when the data changes, and let you drag over a range to read its change, high and low.
 - **Accessible by default.** Keyboard navigation, a screen reader description and data table for every chart, reduced motion, and every label at WCAG AA contrast.
-- **Small, with nothing else to install.** React is the only peer dependency. A chart with the shared core is about 12 to 26 kB Brotli, and very large data switches to canvas on its own.
+- **Small, with nothing else to install.** React is the only peer dependency. A chart with the shared core is about 12 to 29 kB Brotli, and very large data switches to canvas on its own.
 - **Ready for AI.** Every chart is also a JSON spec with a public JSON Schema, and a CLI, an MCP server and an agent skill validate it and render it to PNG, SVG or HTML.
 - **English and Korean.** en-US by default. `locale="ko-KR"` switches number formats (1.2만, 3.4억) and chart text to Korean.
 
@@ -22,6 +22,8 @@ Animated, accessible React charts that read like a report. 47 charts in pure SVG
 ```bash
 npm i ztd-charts
 ```
+
+Or `pnpm add ztd-charts`, `yarn add ztd-charts`, `bun add ztd-charts`.
 
 ```tsx
 import { ChartCard, PieChart } from "ztd-charts";
@@ -41,15 +43,17 @@ export function SalesByDevice() {
 }
 ```
 
-Every chart page in the [gallery](https://charts.ztd.app/docs/) has the React code, the JSON spec and the CLI command for that chart.
+Every chart page in the [gallery](https://charts.ztd.app/charts/) has the React code, the JSON spec and the CLI command for that chart.
 
 ## What's in the package
 
-- `ztd-charts`: 47 chart components (new in 0.13.0: `SparkTable`, `CohortChart` and `HorizonChart`), `LiveLineChart`, `ChartCard`, `ChartGrid`, `ChartFacets`, `StatCard`, `ThemeProvider`, `registerMap` and the data helpers.
+- `ztd-charts`: 47 chart components (new in 0.13.0: `SparkTable`, `CohortChart` and `HorizonChart`), `LiveLineChart`, `ChartCard`, `ChartGrid`, `ChartFacets`, `StatCard`, `ThemeProvider`, `registerMap`, the data helpers, and the themes and looks (new in 0.14.0: `minimalLightTheme`, `minimalDarkTheme`, the moods `printTheme` and `nightTheme`, `lookTheme`, `withSurface` and `withHeatAccent`).
 - `ztd-charts/spec`: the chart registry, JSON Schema, spec validation and chart suggestions, without React. `FACET_TYPES` and `FACET_MAX` say which charts take `facet` and how many panels it draws.
 - `ztd-charts/server`: server rendering to SVG and HTML, with every built-in map already registered.
 - `ztd-charts/geo/world`, `ztd-charts/geo/us-states` and `ztd-charts/geo/kr-sido`: map boundaries, one entry point per map, so a page that draws no map loads none.
 - `ztd-charts/schema.json`: the JSON Schema for chart specs.
+
+New in 0.14.0: looks, report-ready defaults and new chart options. `look` in a spec, or `lookTheme` in React, picks a mood (`printTheme`, `nightTheme`), turns on a mark surface (`"gradient"`, `"grain"` or `"dither"`, a fine screen of dots) and swaps in a brand colour while text keeps its contrast. Bars and cells are square by default, the card legend sits under the subtitle with larger marks, and horizontal bars give every row 28px. New options: `hatch` stripes estimates on bars, areas, pies and donuts, and `hollow` draws plans and targets hollow on bars; `colorScale: "heat"` on heatmaps, calendars, cohorts, choropleths and tile maps; a `note` annotation; `arrow` on dumbbells; `layout: "strip"` on beeswarms; nested range bands on line and area charts; error bars on bar charts (`encoding.lower` and `encoding.upper`); `shape: "spike"` on symbol maps; `sweep: 180` for a half ring donut; and `limit` on bar and box charts, which marks how far each item is past a limit or short of it. Pie slices carry their names by default, an empty chart says "No data.", `validateSpec` adds warnings and hints for names from other libraries, and the CLI reads a spec from standard input with `-`. Every change is in the [changelog](https://github.com/Junhan2/ztd-charts/blob/main/CHANGELOG.md).
 
 New in 0.13.1: fixes. In `ChartCard` and `renderSpecToSVG`, a takeaway that does not fit on one line beside the level badge and the sample note now takes the full card width in balanced lines, and the badge row moves below it on the right. Before, a narrow browser card squeezed the takeaway into the room left of the badges (as narrow as 82px, up to 7 lines) and the server SVG drew it under them. Wide cards look as before. When shortened tick labels collide, `percent`, `ratio`, `currency` and object formats such as `{ suffix: "ms" }` now keep their format with more decimals instead of switching to plain numbers (a ratio axis read `0.102` to `0.108` beside `10.8%` value labels). On a short horizontal `Tree`, a highlighted leaf name that would cover another name is left out, and its accent link and dot stay. On narrow cards, `ParallelCoordinates` and `BumpChart` give the highlighted line's end name more room, so it is no longer cut. Chart suggestions (`suggestCharts`, `ztd-charts suggest` and the MCP `suggest_chart` tool) no longer put the chart type's description in `card.takeaway`. Ten gallery examples, which `get_chart_schema` returns to agents as model specs, now state a conclusion from their own data (pie: "Mobile makes 72% of sales"), and the schema describes `card.takeaway` as the card's conclusion in one short sentence, not a description of the chart type. The `syncId` and area `maxPoints` descriptions are corrected.
 

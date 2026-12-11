@@ -83,6 +83,8 @@ export interface ChoroplethProps<T = Row> extends BaseChartProps<T> {
   colorCenter?: number;
   /** Number of color steps (2~12). Default 5 */
   colorSteps?: number;
+  /** "heat" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). Default "accent" (the accent colour at different strengths) */
+  colorScale?: "accent" | "heat";
   /** Ranking list beside the map (the highest and lowest regions). "auto" shows it only when the width is 600px or more. Default "auto" */
   ranking?: boolean | "auto";
   /** Language of region names on the Korean provinces map. "auto" uses Korean when the matched region values contain Hangul, otherwise the locale's language. Default "auto" */
@@ -186,7 +188,7 @@ export function Choropleth<T = Row>(props: ChoroplethProps<T>) {
   // A non-numeric step count or center value falls back to the default (for specs, validateSpec catches it first)
   const stepsIn = Number.isFinite(props.colorSteps) ? props.colorSteps : 5;
   const centerIn = Number.isFinite(props.colorCenter) ? props.colorCenter : undefined;
-  const scale = useMemo(() => colorScaleOf(props.colorReverse, centerIn, stepsIn), [props.colorReverse, centerIn, stepsIn]);
+  const scale = useMemo(() => colorScaleOf(props.colorReverse, centerIn, stepsIn, props.colorScale), [props.colorReverse, centerIn, stepsIn, props.colorScale]);
   const steps = scale.steps ?? 5;
   const center = scale.center;
   /** Value → color scale position (same as the heatmap: -1~1 with a center value, otherwise 0~1) */
@@ -327,6 +329,7 @@ export function Choropleth<T = Row>(props: ChoroplethProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface={false}
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={desc}
@@ -358,11 +361,6 @@ export function Choropleth<T = Row>(props: ChoroplethProps<T>) {
         return true;
       }}
     >
-      {missingMap ? (
-        <Txt x={W / 2} y={H / 2} anchor="middle" size={12} fill={p.paint("muted")}>
-          {truncate(msg.notLoaded(missingMap), W - 16, 12)}
-        </Txt>
-      ) : null}
       {props.legend !== false && n ? (
         <g>
           <ScaleLegend p={p} right={mapW} steps={steps} scale={scale} labels={ll} min={MIN_OPACITY} />

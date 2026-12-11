@@ -38,6 +38,13 @@ export interface SankeyLink {
   y1: number;
 }
 
+/** A flow left out because it goes back to a node earlier on its path, or into its own node: its ends by label and its value */
+export interface SankeyLoop {
+  source: string;
+  target: string;
+  value: number;
+}
+
 export interface SankeyOptions {
   width: number;
   height: number;
@@ -49,8 +56,14 @@ export interface SankeyOptions {
   y0?: number;
 }
 
-export function sankeyLayout(nodesIn: readonly SankeyNodeIn[], linksIn: readonly SankeyLinkIn[], opt: SankeyOptions): { nodes: SankeyNode[]; links: SankeyLink[] } {
-  const { width, height, nodeWidth = 10, iterations = 24, align = "justify", x0 = 0, y0 = 0 } = opt;
+/**
+ * Nodes (in order of first appearance) and links before layout, with the loops cut out. A link that goes back to a node on the path that reached it closes a loop:
+ * one depth-first search from the start nodes finds them, and they are left out of the drawing (left in, they run backward across the columns and overlap the others).
+ * A flow into its own node is a loop too. The search keeps its own stack instead of recursing, so a long chain cannot overflow the call stack, and it keeps no path
+ * per loop, so its time and memory grow with the data and not with its square. Each node's inLinks and outLinks hold only the drawn links.
+ * sankeyGraph adds values, depths and columns. The validator reads only the loops, so it names the same flows the chart leaves out
+ */
+export function sankeyLoops(nodesIn: readonly SankeyNodeIn[], linksIn: readonly SankeyLinkIn[]): { nodes: SankeyNode[]; links: SankeyLink[]; loops: SankeyLoop[] } {
   const byId = new Map<string, SankeyNode>();
   const nodes: SankeyNode[] = [];
   const ensure = (id: string, label?: string) => {
@@ -63,42 +76,70 @@ export function sankeyLayout(nodesIn: readonly SankeyNodeIn[], linksIn: readonly
     return n;
   };
   nodesIn.forEach((n) => ensure(n.id, n.label));
-  const links: SankeyLink[] = [];
+  const all: SankeyLink[] = [];
+  // A flow into its own node is a loop of one: it is left out like the other loops below
+  const selfLoops: SankeyLoop[] = [];
   linksIn.forEach((l) => {
-    if (!(l.value > 0) || l.source === l.target) return;
+    if (!(l.value > 0)) return;
+    if (l.source === l.target) {
+      const name = byId.get(l.source)?.label ?? l.source;
+      selfLoops.push({ source: name, target: name, value: l.value });
+      return;
+    }
     const s = ensure(l.source);
     const t = ensure(l.target);
-    const link: SankeyLink = { index: links.length, source: s, target: t, value: l.value, width: 0, y0: 0, y1: 0 };
-    links.push(link);
+    const link: SankeyLink = { index: all.length, source: s, target: t, value: l.value, width: 0, y0: 0, y1: 0 };
+    all.push(link);
     s.outLinks.push(link);
     t.inLinks.push(link);
   });
-  for (const n of nodes) n.value = Math.max(n.inLinks.reduce((a, l) => a + l.value, 0), n.outLinks.reduce((a, l) => a + l.value, 0));
 
-  // Depth: the longest path from a start node. Back links that form cycles are found with one depth-first search and removed
-  // (left in, node depths inside a cycle inflate up to the node count and links are drawn backward)
   let frontier = nodes.filter((n) => !n.inLinks.length);
   if (!frontier.length) frontier = nodes.slice(0, 1);
-  const state = new Map<SankeyNode, 1 | 2>();
   const back = new Set<SankeyLink>();
-  const visit = (n: SankeyNode): void => {
-    state.set(n, 1);
-    for (const l of n.outLinks) {
-      const s = state.get(l.target);
-      if (s === 1) back.add(l);
-      else if (!s) visit(l.target);
+  /** 1 while a node is on the current path, 2 once its search is done */
+  const state = new Uint8Array(nodes.length);
+  const path: SankeyNode[] = [];
+  /** For each node on the path, the next of its out links to follow */
+  const next: number[] = [];
+  for (const root of [...frontier, ...nodes]) {
+    if (state[root.index]) continue;
+    state[root.index] = 1;
+    path.push(root);
+    next.push(0);
+    while (path.length) {
+      const n = path[path.length - 1];
+      const l = n.outLinks[next[path.length - 1]++];
+      if (!l) {
+        path.pop();
+        next.pop();
+        state[n.index] = 2;
+      } else if (state[l.target.index] === 1) back.add(l);
+      else if (!state[l.target.index]) {
+        state[l.target.index] = 1;
+        path.push(l.target);
+        next.push(0);
+      }
     }
-    state.set(n, 2);
-  };
-  [...frontier, ...nodes].forEach((n) => state.has(n) || visit(n));
+  }
+  for (const n of nodes) {
+    n.inLinks = n.inLinks.filter((l) => !back.has(l));
+    n.outLinks = n.outLinks.filter((l) => !back.has(l));
+  }
+  return { nodes, links: all.filter((l) => !back.has(l)), loops: [...[...back].map((l) => ({ source: l.source.label, target: l.target.label, value: l.value })), ...selfLoops] };
+}
+
+/** The graph without positions: sankeyLoops plus each node's value, depth (the longest path from a start node) and column (layer). sankeyLayout places it */
+export function sankeyGraph(nodesIn: readonly SankeyNodeIn[], linksIn: readonly SankeyLinkIn[], align: "justify" | "left" = "justify"): { nodes: SankeyNode[]; links: SankeyLink[]; loops: SankeyLoop[] } {
+  const { nodes, links, loops } = sankeyLoops(nodesIn, linksIn);
+  for (const n of nodes) n.value = Math.max(n.inLinks.reduce((a, l) => a + l.value, 0), n.outLinks.reduce((a, l) => a + l.value, 0));
+  // Every node starts at 0, so a node with no drawn link coming in is a start node
   const depthOf = new Map<SankeyNode, number>();
-  frontier.forEach((n) => depthOf.set(n, 0));
   let changed = true;
   let guard = 0;
   while (changed && guard++ < nodes.length + 1) {
     changed = false;
     for (const l of links) {
-      if (back.has(l)) continue;
       const d = (depthOf.get(l.source) ?? 0) + 1;
       if (d > (depthOf.get(l.target) ?? -1) && d <= nodes.length) {
         depthOf.set(l.target, d);
@@ -109,7 +150,13 @@ export function sankeyLayout(nodesIn: readonly SankeyNodeIn[], linksIn: readonly
   for (const n of nodes) n.depth = depthOf.get(n) ?? 0;
   const maxDepth = Math.max(0, ...nodes.map((n) => n.depth));
   for (const n of nodes) n.layer = align === "justify" && !n.outLinks.length ? maxDepth : n.depth;
-  const nLayers = maxDepth + 1;
+  return { nodes, links, loops };
+}
+
+export function sankeyLayout(nodesIn: readonly SankeyNodeIn[], linksIn: readonly SankeyLinkIn[], opt: SankeyOptions): { nodes: SankeyNode[]; links: SankeyLink[]; loops: SankeyLoop[] } {
+  const { width, height, nodeWidth = 10, iterations = 24, align = "justify", x0 = 0, y0 = 0 } = opt;
+  const { nodes, links, loops } = sankeyGraph(nodesIn, linksIn, align);
+  const nLayers = nodes.reduce((m, n) => Math.max(m, n.layer), 0) + 1;
   const kx = nLayers > 1 ? (width - nodeWidth) / (nLayers - 1) : 0;
   for (const n of nodes) {
     n.x0 = x0 + n.layer * kx;
@@ -211,7 +258,7 @@ export function sankeyLayout(nodesIn: readonly SankeyNodeIn[], linksIn: readonly
       y += l.width;
     }
   }
-  return { nodes, links };
+  return { nodes, links, loops };
 }
 
 /** Most stage columns drawn from a wide table (encoding.dimensions). Later columns are left out */

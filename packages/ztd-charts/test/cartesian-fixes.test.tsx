@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BarChart } from "../src/charts/bar";
+import { BeeswarmChart } from "../src/charts/beeswarm";
 import { BoxPlot } from "../src/charts/box";
 import { BubbleChart, ScatterChart } from "../src/charts/bubble";
 import { nearestInDirection } from "../src/charts/scatter-kit";
@@ -144,6 +145,35 @@ describe("line, area", () => {
     expect(big).toContain("10,000");
   });
 
+  it("two dates with no time of day label each day on line, candlestick and timeline axes (not 12 AM), and hourly data keeps hour ticks", () => {
+    const two = ["2025-01-01", "2025-01-02"];
+    // Date and time texts drawn in the picture (value ticks are plain numbers)
+    const when = (spec: ChartSpec) => [...renderSpecToSVG(spec, { width: 560 }).matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]).filter((t) => /\/|AM|PM/.test(t));
+    const line: ChartSpec = { type: "line", data: two.map((d, i) => ({ d, v: 10 + i })), encoding: { x: "d", y: "v" } };
+    expect(when(line)).toEqual(["1/1", "1/2"]);
+    expect(desc(renderSpecToSVG(line, { width: 560 }))).toContain("x from 1/1 to 1/2, 2 points");
+    expect(when({ type: "candlestick", data: two.map((d, i) => ({ d, o: 10 + i, h: 12 + i, l: 9 + i, c: 11 + i })), encoding: { x: "d", open: "o", high: "h", low: "l", close: "c" } })).toEqual(["1/1", "1/2"]);
+    expect(when({ type: "timeline", data: [{ task: "Ship", start: two[0], end: two[1] }], encoding: { label: "task", start: "start", end: "end" } })).toEqual(["1/1", "1/2"]);
+    const hourly = when({ type: "line", data: Array.from({ length: 24 }, (_, h) => ({ t: `2025-01-01 ${String(h).padStart(2, "0")}:00`, v: h % 5 })), encoding: { x: "t", y: "v" } });
+    expect(hourly.length).toBeGreaterThan(2);
+    for (const t of hourly) expect(t).toMatch(/^\d{1,2} (AM|PM)$/);
+  });
+
+  it("currency ticks shorten ($2M) while value labels, tooltips, the candlestick price tag and the scatter x tooltip keep the full format", () => {
+    const bars = texts(r(<BarChart data={[{ x: "A", y: 2.5e6 }, { x: "B", y: 9.9e6 }]} format="currency" orientation="horizontal" width={480} animate={false} />)).map((t) => t.text);
+    expect(bars).toContain("$2M");
+    expect(bars).toContain("$2,500,000.00");
+    // The last close is whole, so the short form of whole ticks would print "$103"
+    const candles = r(<CandlestickChart data={["2025-01-01", "2025-01-02"].map((date, i) => ({ date, open: 100 + i, high: 104 + i, low: 99 + i, close: 102 + i }))} format="currency" width={480} animate={false} />);
+    expect(texts(candles).map((t) => t.text)).toContain("$103.00");
+    state.active = 1;
+    r(<LineChart data={[{ x: "a", y: 2.5e6 }, { x: "b", y: 9.9e6 }]} format="currency" width={480} height={240} animate={false} />);
+    expect(frame().tip?.rows.map((row) => row.value)).toEqual(["$9,900,000.00"]);
+    state.active = 0;
+    r(<ScatterChart data={[{ x: 2.5e6, y: 3 }, { x: 5e6, y: 6 }]} xFormat="currency" width={480} height={300} animate={false} />);
+    expect(frame().tip?.rows[0].value).toBe("$2,500,000.00");
+  });
+
   it("10: an area under all-negative values is clamped to the plot (no fill above the top)", () => {
     const H = 240;
     const top = 10;
@@ -281,6 +311,40 @@ describe("lollipop", () => {
     expect(tds(h)).toContain("b=-");
     expect(desc(h)).toContain("b -");
     expect(desc(h)).not.toMatch(/b 0/);
+  });
+});
+
+describe("dumbbell", () => {
+  it("arrow: each row is a head on the end value and no start dot; a row with no change gets a dot", () => {
+    const data = [
+      { label: "A", start: 1, end: 10 },
+      { label: "C", start: 5, end: 5 },
+      { label: "B", start: 8, end: 3 },
+    ];
+    const [a, cc, b] = markGroups(r(<DumbbellChart data={data} arrow sort={false} width={400} animate={false} />));
+    // The head path starts at its tip; A rises (tip right of its base), B falls (tip left of its base)
+    const head = (g: string) => [...(/<path d="([^"]+)"/.exec(g)?.[1] ?? "").matchAll(/-?[\d.]+/g)].map(Number);
+    for (const g of [a, b]) {
+      expect(g.match(/<path /g)).toHaveLength(1);
+      expect(g).not.toContain("<circle");
+    }
+    expect(head(a)[0]).toBeGreaterThan(head(a)[2]);
+    expect(head(b)[0]).toBeLessThan(head(b)[2]);
+    expect(cc).not.toContain("<path");
+    expect(cc.match(/<circle [^>]*r="4"/g)).toHaveLength(1);
+  });
+});
+
+describe("beeswarm", () => {
+  it("strip: every dot of a group has the same y, on the group's centre line", () => {
+    // Many equal values, which a swarm stacks apart
+    const data = Array.from({ length: 40 }, (_, i) => ({ g: i % 2 ? "b" : "a", v: i % 2 ? 7 + (i % 3) : 5 }));
+    const ys = (h: string) => [...new Set([...h.matchAll(/<circle [^>]*cy="([-\d.]+)"/g)].map((m) => +m[1]))].sort((p, q) => p - q);
+    const strip = r(<BeeswarmChart data={data} value="v" group="g" layout="strip" width={400} animate={false} />);
+    expect(ys(r(<BeeswarmChart data={data} value="v" group="g" width={400} animate={false} />)).length).toBeGreaterThan(2);
+    expect(ys(strip)).toHaveLength(2);
+    expect(ys(strip)[0]).toBeCloseTo(textOf(strip, "a")[0].y, 0);
+    expect(ys(strip)[1]).toBeCloseTo(textOf(strip, "b")[0].y, 0);
   });
 });
 
@@ -864,6 +928,24 @@ describe("19: range band", () => {
     expect(area("none")).toHaveLength(2);
     expect(area("stacked")).toHaveLength(0);
   });
+
+  it("a single y with two lower and upper pairs draws two nested bands, outermost first; one pair still draws one", () => {
+    const rows = days(8).map((day, i) => ({ day, v: 50 + i, p10: 40 + i, p25: 45 + i, p75: 56 + i, p90: 62 + i * 2 }));
+    const draw = (lower: string | string[], upper: string | string[]) => r(<Chart spec={{ type: "line", data: rows, encoding: { x: "day", y: "v", lower, upper } }} width={480} animate={false} />);
+    const nested = bandPaths(draw(["p10", "p25"], ["p90", "p75"]));
+    expect(nested).toHaveLength(2);
+    // Both in the band paint; the outer band, drawn first, is the band p10 to p90 alone
+    expect(nested[1].fill).toBe(nested[0].fill);
+    expect(nested[0]).toEqual(bandPaths(draw("p10", "p90"))[0]);
+    expect(bandPaths(draw(["p10"], ["p90"]))).toEqual(bandPaths(draw("p10", "p90")));
+    // Tooltip: one line per band under the value; description: each band's range
+    const tipRows = (h: string) => (/<div class="ztd-tip".*?<\/div><span class="ztd-sr"/.exec(h)?.[0].match(/display:flex/g) ?? []).length;
+    state.active = 3;
+    const h = draw(["p10", "p25"], ["p90", "p75"]);
+    expect(tipText(h)).toBe("1/4 v 53 (p10 43 ~ p90 68) (p25 48 ~ p75 59)");
+    expect([tipRows(h), tipRows(draw("p10", "p90"))]).toEqual([3, 1]);
+    expect(desc(h)).toContain(" Range p10 to p90, p25 to p75.");
+  });
 });
 
 describe("20: lines break at missing values", () => {
@@ -896,7 +978,8 @@ describe("20: lines break at missing values", () => {
   function gapFreeCases(): Record<string, () => string> {
     const out = plainCases();
     const line = CHARTS.find((c) => c.type === "line")!;
-    for (const v of VARIANTS.line.filter((x) => x.encoding?.lower)) out[`line/variant/${v.id}`] = () => r(<Chart spec={variantSpec(line, v.id)!} width={480} animate={false} />);
+    // The fan variant (nested bands) came after this markup was pinned; "19: range band" covers it
+    for (const v of VARIANTS.line.filter((x) => x.encoding?.lower && x.id !== "fan")) out[`line/variant/${v.id}`] = () => r(<Chart spec={variantSpec(line, v.id)!} width={480} animate={false} />);
     out["line/10k-band"] = () => r(<LineChart data={bigLine.map((d) => ({ ...d, lo: d.y - 6, hi: d.y + 6 }))} lower="lo" upper="hi" maxPoints={200} width={640} animate={false} />);
     out["area/10k-overlap"] = () => r(<AreaChart data={bigArea} y={["a", "b"]} stack="none" maxPoints={200} width={640} animate={false} />);
     out["area/stacked-gaps"] = () => atKey(3, () => r(<AreaChart data={longGaps} x="day" y="v" series="app" width={480} animate={false} />));
@@ -1543,6 +1626,40 @@ describe("bar and line", () => {
   });
 });
 
+describe("bar error bars", () => {
+  /** Points of each error bar path (the line from the lower to the upper end, then the cap at each end); `stroke` picks the line or its outline */
+  const errorBars = (h: string, stroke = 'stroke-width="1.5" opacity="0.7"') => [...h.matchAll(new RegExp(`<path d="(M[^"]+)" stroke="[^"]+" ${stroke}`, "g"))].map((m) => pairs(m[1]));
+
+  it("grouped bars of a wide table get one error bar each from arrays in y order, stacked bars none, which the validator reports", () => {
+    const data = [
+      { q: "Q1", a: 40, aLo: 36, aHi: 45, b: 20, bLo: 17, bHi: 24 },
+      { q: "Q2", a: 48, aLo: 43, aHi: 52, b: 26, bLo: 22, bHi: 31 },
+    ];
+    const encoding = { x: "q", y: ["a", "b"], lower: ["aLo", "bLo"], upper: ["aHi", "bHi"] };
+    const draw = (layout: string) => r(<Chart spec={{ type: "bar", data, encoding, options: { layout } }} width={480} animate={false} />);
+    const h = draw("grouped");
+    const bars = errorBars(h);
+    expect(bars).toHaveLength(4);
+    // Each one sits on a wider outline in the card colour, so it reads over a near-black bar too
+    expect(errorBars(h, 'stroke-width="3.5">')).toEqual(bars);
+    for (const [[x0, lo], [x1, hi], [c0, y0], [c1, y1]] of bars) {
+      // Straight up the bar's middle, from the lower end to the upper end (pixels grow downward), with a cap centred across it
+      expect(x1).toBe(x0);
+      expect(hi).toBeLessThan(lo);
+      expect([y0, y1, (c0 + c1) / 2]).toEqual([lo, lo, x0]);
+    }
+    // The value label of Q1 "a" (40) moves above its upper cap (45)
+    expect(textOf(h, "40").find((t) => t.anchor === "middle")!.y).toBeCloseTo(bars[0][1][1] - 8, 1);
+    // Its tooltip gives the range under its own row
+    state.active = 0;
+    expect(tipText(draw("grouped"))).toBe("Q1 a 40 Range 36 – 45 b 20");
+    state.active = null;
+    expect(errorBars(draw("stacked"))).toEqual([]);
+    const warnings = (layout: string) => validateSpec({ type: "bar", data, encoding, options: { layout } }).warnings.map((w) => w.code);
+    expect([warnings("grouped"), warnings("stacked")]).toEqual([[], ["error_bars_ignored"]]);
+  });
+});
+
 describe("log y axis", () => {
   const growth = Array.from({ length: 24 }, (_, i) => ({ m: `M${i + 1}`, users: Math.round(120 * 1.62 ** i) }));
   const edge = [10, 100, 0, 1000, -50, 1e6, 0.001].map((y, i) => ({ x: i + 1, y }));
@@ -1747,7 +1864,8 @@ describe("diverging bars (layout diverging)", () => {
       const h = r(<BarChart data={data} x="q" y={KO} layout="diverging" negative={["불만", "매우 불만"]} neutral="보통" percent width={W} animate={false} />);
       const xs = segX(h);
       const span = Math.max(...xs.map((b) => b[1])) - Math.min(...xs.map((b) => b[0]));
-      const catRight = textOf(h, "검색")[0].x;
+      // Row names start at the left edge; their column ends 6px right of the widest name (12px text, measured at weight 600 as the chart does)
+      const catRight = Math.max(...data.map((d) => textWidth(d.q, 12, 600))) + 6;
       const lefts = texts(h).filter((t) => t.anchor === "end" && t.text.endsWith("%"));
       const rights = texts(h).filter((t) => t.anchor === "start" && t.text.endsWith("%"));
       const lw = Math.max(...lefts.map((t) => textWidth(t.text, 11, 600)));
@@ -1757,30 +1875,155 @@ describe("diverging bars (layout diverging)", () => {
       for (const t of rights) expect(t.x + textWidth(t.text, 11, 600), `${W} ${t.text}`).toBeLessThanOrEqual(W);
     }
   });
-  it("dense rows (60) drop end totals and in-segment labels, 24 rows keep them. Values stay in the table", () => {
+  it("dense rows (60 in 320px) drop end totals and in-segment labels; at the default height, 28px a row, 24 and 60 rows keep them. Values stay in the table", () => {
     const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ q: `Q${i}`, a: 10 + (i % 5), b: 20, c: 5 }));
-    const draw = (n: number) => r(<BarChart data={rows(n)} x="q" y={["a", "b", "c"]} layout="diverging" negative={["a"]} width={720} animate={false} />);
+    const draw = (n: number, height?: number) => r(<BarChart data={rows(n)} x="q" y={["a", "b", "c"]} layout="diverging" negative={["a"]} width={720} height={height} animate={false} />);
     const numbers = (h: string) => {
       const bottomY = Math.max(...texts(h).map((t) => t.y));
       return texts(h).filter((t) => /^\d/.test(t.text) && t.y !== bottomY);
     };
-    const dense = draw(60);
+    const dense = draw(60, 320);
     expect(numbers(dense)).toEqual([]);
     expect(tds(dense)[0]).toBe("Q0 · a=10");
     expect(numbers(draw(24)).length).toBeGreaterThan(24);
+    expect(numbers(draw(60)).length).toBeGreaterThan(60);
   });
   it("auto legend color matches each series' segment color (5 series, including blended middle steps)", () => {
     // One row, so the segments run left to right in series order: Strongly disagree, Disagree, Neutral, Agree, Strongly agree
     const spec: ChartSpec = { type: "bar", data: survey.slice(0, 1), encoding: { x: "q", y: LIKERT }, options: { layout: "diverging", negative: ["Disagree", "Strongly disagree"], neutral: "Neutral", percent: true, highlight: "Strongly agree" }, card: { title: "Survey", legend: "auto" } };
     for (const theme of ["light", "dark"] as const) {
       const svg = renderSpecToSVG(spec, { width: 560, theme });
-      // The server legend places items from the right on each line, so it is read in series order by pairing each item with its label
-      const byLabel = new Map([...svg.matchAll(/<text [^>]*>([^<]*)<\/text><rect [^>]*width="9" height="9"[^>]*fill="([^"]+)"/g)].map((m) => [m[1], m[2]]));
+      // Each legend item is a 14px mark followed by its label
+      const byLabel = new Map([...svg.matchAll(/<rect [^>]*width="14" height="14"[^>]*fill="([^"]+)"[^>]*\/><text [^>]*>([^<]*)<\/text>/g)].map((m) => [m[2], m[1]]));
       const legend = LIKERT.map((s) => byLabel.get(s));
       const segs = [...svg.matchAll(/<path d="M[^"]+" fill="([^"]+)" stroke="[^"]+" stroke-width="1"/g)].map((m) => m[1]);
       expect(segs, theme).toHaveLength(5);
       expect(new Set(segs).size, theme).toBe(5);
       expect(legend, theme).toEqual(segs);
     }
+  });
+});
+
+describe("limit (bar, box)", () => {
+  /** x or y of the dashed limit line, along the value axis */
+  const limitAt = (h: string, horizontal: boolean) => +(horizontal ? /<line x1="([-\d.]+)" x2="\1"[^>]*stroke-dasharray="4 2"/ : /<line x1="[-\d.]+" x2="[-\d.]+" y1="([-\d.]+)" y2="\1"[^>]*stroke-dasharray="4 2"/).exec(h)![1];
+  /** Pieces painted in accent2, [x, y, width, height] */
+  const pinkPieces = (g: string) => [...g.matchAll(/<svg x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" overflow="hidden"><path [^>]*fill="var\(--ztd-accent2/g)].map((m) => m.slice(1).map(Number));
+
+  it("bars: only those past the limit get a piece in accent2, from the line to their end. Distances follow the value labels, and the tooltip and description name the limit", () => {
+    const data = [{ s: "A", r: 3.1 }, { s: "B", r: 7.8 }, { s: "C", r: 4.2 }, { s: "D", r: 12.5 }];
+    for (const horizontal of [true, false]) {
+      const h = r(<BarChart data={data} x="s" y="r" orientation={horizontal ? "horizontal" : "vertical"} limit={5} unit="%" width={560} animate={false} />);
+      const at = limitAt(h, horizontal);
+      const pieces = markGroups(h).map(pinkPieces);
+      expect(pieces.map((p) => p.length), `${horizontal}`).toEqual([0, 1, 0, 1]);
+      for (const [[x, y, w, hh]] of [pieces[1], pieces[3]]) {
+        // From the line outward: right of it on horizontal bars, above it on vertical bars
+        if (horizontal) expect(x).toBe(at);
+        else expect(y + hh).toBeCloseTo(at, 1);
+        expect(horizontal ? w : hh).toBeGreaterThan(10);
+      }
+      for (const s of ["+2.8% over", "0.8% left", "1.9% left", "+7.5% over"]) expect(textOf(h, s), `${horizontal} ${s}`).toHaveLength(1);
+      expect(textOf(h, "Limit 5%")).toHaveLength(1);
+      expect(desc(h)).toContain("Limit 5%: 2 of 4 past it.");
+    }
+    state.active = 3;
+    expect(tipText(r(<BarChart data={data} x="s" y="r" limit={5} unit="%" width={560} animate={false} />))).toContain("Limit +7.5% over");
+    state.active = null;
+    const ko = r(<BarChart data={data} x="s" y="r" limit={5} unit="%" locale="ko" width={560} animate={false} />);
+    for (const s of ["한계 5%", "2.8% 초과", "0.8% 남음"]) expect(textOf(ko, s), s).toHaveLength(1);
+    expect(desc(ko)).toContain("한계 5%: 4개 중 2개가 넘어요.");
+    // No value labels, no distances
+    expect(texts(r(<BarChart data={data} x="s" y="r" limit={5} showLabels={false} width={560} animate={false} />)).filter((t) => / (over|left)$/.test(t.text))).toEqual([]);
+  });
+
+  it("stacked, 100% and diverging bars draw no limit, and validateSpec warns in English and Korean", () => {
+    const data = [{ q: "Q1", a: 4, b: 3 }, { q: "Q2", a: 6, b: 2 }];
+    for (const layout of ["stacked", "percent", "diverging"] as const) {
+      expect(r(<BarChart data={data} x="q" y={["a", "b"]} layout={layout} limit={5} width={480} animate={false} />), layout).toBe(r(<BarChart data={data} x="q" y={["a", "b"]} layout={layout} width={480} animate={false} />));
+      const spec = { type: "bar", data, encoding: { x: "q", y: ["a", "b"] }, options: { layout, limit: 5 } };
+      expect(validateSpec(spec).warnings.find((w) => w.code === "limit_ignored")?.message, layout).toBe(`options.limit needs single or grouped bars, so it is not drawn with layout "${layout}"`);
+      expect(validateSpec(spec, { lang: "ko" }).warnings.find((w) => w.code === "limit_ignored")?.message, layout).toBe(`options.limit 한계선은 계열이 하나인 막대나 묶은 막대에만 그려요. layout "${layout}"에서는 그리지 않아요`);
+    }
+    expect(validateSpec({ type: "bar", data, encoding: { x: "q", y: ["a", "b"] }, options: { limit: 5 } }).warnings).toEqual([]);
+  });
+
+  it("box: outlier dots above the limit turn accent2 and the others keep their colours. Each group's distance is measured from its upper whisker end", () => {
+    // A: 10~29 with outliers -30 and 80 (whisker end 29). B: 60~79 with outliers 20 and 130 (whisker end 79), highlighted as the largest median
+    const values = (from: number, lo: number, hi: number) => [...Array.from({ length: 20 }, (_, i) => from + i), lo, hi];
+    const data = [...values(10, -30, 80).map((v) => ({ g: "A", v })), ...values(60, 20, 130).map((v) => ({ g: "B", v }))];
+    const draw = (limit?: number) => r(<BoxPlot data={data} group="g" value="v" limit={limit} width={480} animate={false} />);
+    const rings = (h: string) => [...h.matchAll(/<circle [^>]*r="2.6" fill="none" stroke="var\(--ztd-([\w-]+)/g)].map((m) => m[1]);
+    expect(rings(draw())).toEqual(["neutral-strong", "neutral-strong", "accent", "accent"]);
+    const h = draw(50);
+    expect(rings(h)).toEqual(["neutral-strong", "accent2", "accent", "accent2"]);
+    expect(textOf(h, "21 left")).toHaveLength(1);
+    expect(textOf(h, "+29 over")).toHaveLength(1);
+    expect(desc(h)).toContain("Limit 50: 1 of 2 past it.");
+    state.active = 0;
+    expect(tipText(draw(50))).toContain("Limit 21 left");
+  });
+
+  it("bars: where the limit line runs through a label, a card-coloured box behind the label cuts the line there; labels it misses get none", () => {
+    // A's value label sits on the line. A's distance and B's labels are clear of it
+    const data = [{ s: "A", r: 4.8 }, { s: "B", r: 1 }];
+    for (const horizontal of [true, false]) {
+      const h = r(<BarChart data={data} x="s" y="r" orientation={horizontal ? "horizontal" : "vertical"} limit={5} width={560} animate={false} />);
+      const at = limitAt(h, horizontal);
+      const cuts = [...h.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="var\(--ztd-panel/g)].map((m) => m.slice(1).map(Number));
+      expect(cuts, `${horizontal}`).toHaveLength(1);
+      // Across the line's whole stroke, around the label "4.8"
+      const [x, y, w, hh] = cuts[0];
+      expect(horizontal ? [x < at - 0.75, x + w > at + 0.75] : [y < at - 0.75, y + hh > at + 0.75], `${horizontal}`).toEqual([true, true]);
+      const [label] = textOf(h, "4.8");
+      expect([label.x > x, label.x < x + w, label.y > y, label.y < y + hh], `${horizontal}`).toEqual([true, true, true, true]);
+    }
+  });
+
+  it("vertical bars and box plots: the limit label sits inside the plot just above the line, at its right end, else its left end; else right of the plot, which narrows", () => {
+    const label = (h: string) => texts(h).find((t) => t.text.startsWith("Limit "))!;
+    const end = (h: string) => +/<line x1="[-\d.]+" x2="([-\d.]+)" y1="([-\d.]+)" y2="\2"[^>]*stroke-dasharray="4 2"/.exec(h)![1];
+    const bars = (rs: number[], limit = 5) => r(<BarChart data={rs.map((v, i) => ({ s: `S${i}`, r: v }))} x="s" y="r" limit={limit} width={560} animate={false} />);
+    const span = (g: string, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ g, v: from + i }));
+    const box = (...gs: [number, number][]) => r(<BoxPlot data={gs.flatMap((s, k) => span(`G${k}`, ...s))} group="g" value="v" limit={15} width={480} animate={false} />);
+    // The last bar or group stays under the line, so the label takes the right end and the line runs the full width
+    for (const [h, W] of [[bars([9, 1]), 560], [box([10, 30], [1, 10]), 480]] as const) {
+      expect([label(h).anchor, label(h).y < limitAt(h, false), end(h)]).toEqual(["end", true, W]);
+    }
+    // The last one crosses the line and the first stays under it: the left end
+    for (const [h, W] of [[bars([1, 9]), 560], [box([1, 10], [10, 30]), 480]] as const) {
+      expect([label(h).anchor, label(h).x < 60, label(h).y < limitAt(h, false), end(h)]).toEqual(["start", true, true, W]);
+    }
+    // The end ones cross it, close enough to the plot's ends that even the value alone touches them: right of a narrower plot, level with the line
+    const low = Array.from({ length: 7 }, () => [1, 10] as [number, number]);
+    for (const [h, W] of [[bars([90, 10, 10, 10, 10, 10, 10, 10, 90], 50), 560], [box([10, 30], ...low, [10, 30]), 480]] as const) {
+      expect([end(h) < W, label(h).anchor, Math.abs(label(h).x - end(h) - 6) < 0.1, Math.abs(label(h).y - limitAt(h, false)) < 0.6]).toEqual([true, "start", true, true]);
+    }
+  });
+
+  it("vertical bars and box plots: where the whole limit label fits at neither end, the value alone tries the right end, then the left end, before the plot narrows. The tooltip and description keep the whole label", () => {
+    const name = "Agreed defect rate for every supplier";
+    // The drawn label's text and anchor, and where the line ends
+    const drawn = (h: string) => {
+      const m = /<line x1="[-\d.]+" x2="([-\d.]+)" y1="([-\d.]+)" y2="\2"[^>]*stroke-dasharray="4 2"><\/line><text [^>]*text-anchor="(\w+)"[^>]*>([^<]*)</.exec(h)!;
+      return [m[4], m[3], +m[1]];
+    };
+    const bars = (...rs: number[]) => r(<BarChart data={rs.map((v, i) => ({ s: `S${i}`, r: v }))} x="s" y="r" limit={50} limitLabel={name} width={560} animate={false} />);
+    // The whole label reaches a bar past the line at both ends. The value alone fits over the last bar, else (the last bar is past the line and close to the end) over the first
+    expect(drawn(bars(10, 90, 10, 90, 10))).toEqual(["50", "end", 560]);
+    const rs = [10, 90, 10, 10, 10, 10, 10, 10, 90];
+    expect(drawn(bars(...rs))).toEqual(["50", "start", 560]);
+    expect(desc(bars(...rs))).toContain(`${name} 50: 2 of 9 past it.`);
+    state.active = 0;
+    expect(tipText(bars(...rs))).toContain(`${name} 40 left`);
+    // The box plot sample at 360px: its whole label touched a group at both ends and narrowed the plot, which then left out "/search". The value alone fits at the left end
+    // and every group name stays where it is without a limit
+    const spec = variantSpec(CHARTS.find((c) => c.type === "box")!, "limit")!;
+    const { limit: _limit, ...options } = spec.options!;
+    const axis = (svg: string) => /<g aria-hidden="true">((?:<g><text[^>]*>[^<]*<\/text><\/g>)+)<\/g>/.exec(svg)![1];
+    const svg = renderSpecToSVG(spec, { width: 360 });
+    expect(drawn(svg).slice(0, 2)).toEqual(["250ms", "start"]);
+    expect(axis(svg)).toBe(axis(renderSpecToSVG({ ...spec, options }, { width: 360 })));
+    expect(axis(svg)).toContain(">/search<");
   });
 });

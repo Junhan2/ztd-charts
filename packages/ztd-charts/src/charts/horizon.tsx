@@ -356,6 +356,7 @@ export function HorizonChart<T = Row>(props: HorizonChartProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface={false}
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={props.description ?? desc}

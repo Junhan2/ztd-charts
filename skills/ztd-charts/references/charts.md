@@ -8,7 +8,7 @@
 - Use when: 2 to 4 items that add up to 100%
 - Avoid when: More than 4 items, or values close to each other (bars are more accurate)
 - encoding: label, value
-- Chart options: colorMode: categorical|emphasis, sort, startAngle, labelMode: percent|value|label|none, other
+- Chart options: colorMode: categorical|emphasis, sort, startAngle, labelMode: auto|percent|value|label|none, other, hatch, hatchLabel
 - Default highlight: the largest value
 
 ```json
@@ -21,7 +21,7 @@
 - Use when: The total matters as much as the shares
 - Avoid when: More than 6 items
 - encoding: label, value
-- Chart options: innerRadius, centerValue, centerLabel, legend: auto|right|bottom|none, sort, other
+- Chart options: innerRadius, sweep, centerValue, centerLabel, legend: auto|right|bottom|none, sort, other, hatch, hatchLabel
 - Default highlight: the largest value
 
 ```json
@@ -125,7 +125,7 @@
 - Use when: Finding patterns such as orders by weekday × hour
 - Avoid when: Exact value comparison matters
 - encoding: x, y, value
-- Chart options: showValues, legend, legendLabels, canvasThreshold, colorReverse, colorCenter, colorSteps
+- Chart options: showValues, legend, legendLabels, canvasThreshold, colorReverse, colorCenter, colorSteps, colorScale: accent|heat
 - Default highlight: the largest value
 
 ```json
@@ -178,7 +178,7 @@
 - Use when: Seeing how each channel's traffic changes within the total
 - Avoid when: The exact value of each series matters
 - encoding: x, y[], series?, lower?[], upper?[]
-- Chart options: stack: none|stacked|percent, curve: smooth|linear|step, xType: number|date|band, dayFirst, aggregate: sum|mean|last|count, zero, endLabels, yDomain, maxPoints, brush, annotations, signColors, baseline, downColor, bandFrom: start|forecast, outside, connectNulls, hidden
+- Chart options: stack: none|stacked|percent, curve: smooth|linear|step, xType: number|date|band, dayFirst, aggregate: sum|mean|last|count, zero, endLabels, yDomain, maxPoints, brush, annotations, signColors, baseline, downColor, bandFrom: start|forecast, outside, connectNulls, hidden, hatch, hatchLabel
 - Default highlight: the first series or item
 - Small multiples: spec.facet { by, columns?, scale?: "shared" | "free" }
 
@@ -204,8 +204,8 @@
 - What: Grouped, stacked, 100%, diverging and horizontal bars, with optional lines on the same axis
 - Use when: Comparing sizes across categories precisely
 - Avoid when: The flow over time is the point (a line works better)
-- encoding: x, y[], series?, line?[]
-- Chart options: layout: grouped|stacked|percent|diverging, orientation: vertical|horizontal, sort, negative, neutral, percent, centerLabels, aggregate: sum|mean|last|count, annotations, hidden
+- encoding: x, y[], series?, line?[], lower?[], upper?[]
+- Chart options: layout: grouped|stacked|percent|diverging, orientation: vertical|horizontal, sort, negative, neutral, percent, centerLabels, aggregate: sum|mean|last|count, annotations, hidden, hatch, hatchLabel, hollow, hollowLabel, overlap: inside|line, limit, limitLabel
 - Default highlight: the first series or item
 - Small multiples: spec.facet { by, columns?, scale?: "shared" | "free" }
 
@@ -284,7 +284,7 @@
 - Use when: The gap is the story, such as before and after an improvement by region
 - Avoid when: There is only one value
 - encoding: label, start, end
-- Chart options: labels, sort, zero
+- Chart options: labels, sort, zero, arrow
 - Default highlight: the largest value
 
 ```json
@@ -310,7 +310,7 @@
 - Use when: Seeing each user's value, group by group
 - Avoid when: Thousands of dots that overlap (use violin or ridgeline)
 - encoding: value, group?, label?
-- Chart options: radius, showMedian, canvasThreshold
+- Chart options: radius, showMedian, canvasThreshold, layout: swarm|strip
 - Default highlight: the largest value
 
 ```json
@@ -362,7 +362,7 @@
 - Use when: The rhythm of daily activity, such as commits or orders
 - Avoid when: The period is shorter than a month
 - encoding: date, value
-- Chart options: weekStart, gap, canvasThreshold, dayFirst, colorReverse, colorCenter, colorSteps
+- Chart options: weekStart, gap, canvasThreshold, dayFirst, colorReverse, colorCenter, colorSteps, colorScale: accent|heat
 - Default highlight: the largest value
 
 ```json
@@ -388,7 +388,7 @@
 - Use when: Distribution and outliers together, such as response time by API
 - Avoid when: The audience is not used to quartiles (a beeswarm is easier)
 - encoding: group, value
-- Chart options: variant: box|violin|both|raincloud, outliers, zero, whiskers
+- Chart options: variant: box|violin|both|raincloud, outliers, zero, whiskers, limit, limitLabel
 - Default highlight: the largest value
 
 ```json
@@ -480,7 +480,7 @@
 - Use when: Comparing one value across the regions of a country, such as a rate per state, where small regions matter as much as large ones
 - Avoid when: Exact borders, distances or areas matter, or the regions are not in a built-in grid and you have no layout for them
 - encoding: region, value
-- Chart options: map, legend, legendLabels, colorReverse, colorSteps, labels: auto|ko|en
+- Chart options: map, legend, legendLabels, colorReverse, colorSteps, colorScale: accent|heat, labels: auto|ko|en
 - Default highlight: the largest value
 
 ```json
@@ -493,7 +493,7 @@
 - Use when: Where is it high and where is it low: a rate or average per country, state or province, where the geographic pattern is the message
 - Avoid when: The values are totals that grow with area or population (large regions look heavier), or every region must be equally visible (use tileMap)
 - encoding: region, value
-- Chart options: map, focus: europe|asia|africa|americas|oceania, featureId, featureName, legend, legendLabels, colorReverse, colorCenter, colorSteps, ranking, labels: auto|ko|en
+- Chart options: map, focus: europe|asia|africa|americas|oceania, featureId, featureName, legend, legendLabels, colorReverse, colorCenter, colorSteps, colorScale: accent|heat, ranking, labels: auto|ko|en
 - Default highlight: the largest value
 
 ```json
@@ -556,9 +556,9 @@
 
 - What: One circle per place on a pale map, its area proportional to the value
 - Use when: Amounts that sit at a point, such as users per city, revenue per store or traffic per data centre, where absolute sizes should compare directly
-- Avoid when: The value is a rate across a whole region (use choropleth), or the places are so many and so close that circles cover each other (aggregate first)
+- Avoid when: The value is a rate across a whole region (use choropleth), or the places are so many and so close that circles cover each other (aggregate first, or draw thin spikes with shape "spike")
 - encoding: lon?, lat?, size?, label?, region?, group?
-- Chart options: map, focus: europe|asia|africa|americas|oceania, featureId, featureName, sizeRange, center: auto|atlantic|pacific, legend
+- Chart options: map, focus: europe|asia|africa|americas|oceania, featureId, featureName, shape: circle|spike, sizeRange, center: auto|atlantic|pacific, legend
 - Default highlight: the largest value
 
 ```json
@@ -597,7 +597,7 @@
 - Use when: Following groups that started together, such as users by signup month, to see how many are still active 1, 2, 3 ... periods later
 - Avoid when: Comparing the exact shape of two cohorts' curves (use a line chart)
 - encoding: cohort, period, value, size?
-- Chart options: valueType: auto|count|percent|ratio, show: rate|count, average, colorSteps, showValues, legend, legendLabels
+- Chart options: valueType: auto|count|percent|ratio, show: rate|count, average, colorSteps, colorScale: accent|heat, showValues, legend, legendLabels
 - Default highlight: none (options.highlight names a cohort)
 
 ```json

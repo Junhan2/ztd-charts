@@ -123,6 +123,8 @@ export interface LabelCandidate {
   r: number;
   text: string;
   weight?: number;
+  /** Tries above first, then right and left, never below (a spike tip, whose spike runs down from the point) */
+  up?: boolean;
 }
 /** A placed label: the text anchor position (anchor start/end) */
 export interface PlacedLabel {
@@ -161,7 +163,7 @@ export function placeLabels(cands: readonly LabelCandidate[], w: number, h: numb
       [c.x, c.y - gap - hh, "middle", [c.x - tw / 2, c.y - gap - 2 * hh, c.x + tw / 2, c.y - gap]],
       [c.x, c.y + gap + hh, "middle", [c.x - tw / 2, c.y + gap, c.x + tw / 2, c.y + gap + 2 * hh]],
     ];
-    for (const [x, y, anchor, rect] of spots) {
+    for (const [x, y, anchor, rect] of c.up ? [spots[2], spots[0], spots[1]] : spots) {
       if (rect[0] < 1 || rect[1] < 0 || rect[2] > w - 1 || rect[3] > h) continue;
       if (taken.some((t) => hits(t, rect)) || obstacles.some((t) => hits(t, rect))) continue;
       taken.push(rect);

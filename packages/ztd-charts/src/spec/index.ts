@@ -11,7 +11,8 @@ export { specLocale, specTemplate, downloadFields, FACET_TYPES, FACET_MAX, MAX_C
 export { localizeDef, chartsIn, commonOptionsIn, specSchemaIn, schemaForIn } from "./localize";
 export { VARIANTS, variantSpec, variantsIn, type ChartVariant } from "./variants";
 export { specSchema, schemaFor, chartSchema, optionSchema, SCHEMA_ID, type JSONSchema, type SchemaText } from "./schema";
-export { validateSpec, formatIssues, inlineRows, levenshtein, closest } from "./validate";
+export { validateSpec, formatIssues, issueText, inlineRows } from "./validate";
+export { levenshtein, closest } from "../core/closest";
 export { suggestCharts, profileData, type ColumnProfile, type DataProfile, type Suggestion, type ColumnKind } from "./suggest";
 /** Sample data: pieSample, lineSample … (exported by name, because a namespace object would block tree shaking) */
 export * from "./samples";

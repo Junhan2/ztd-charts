@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://unpkg.com/ztd-charts/schema/chart-spec.schema.json",
   "title": "ztd charts spec",
-  "description": "Declarative chart spec for ztd-charts: { type, data, encoding, options, card, theme }",
+  "description": "Declarative chart spec for ztd-charts: { type, data, encoding, options, card, theme, look }",
   "type": "object",
   "required": [
     "type",
@@ -120,9 +120,10 @@
               "type": "number"
             },
             "labelMode": {
-              "description": "What slice labels show",
-              "default": "percent",
+              "description": "What slice labels show. \"auto\" writes each name with its share when all of them fit, otherwise shares plus a legend",
+              "default": "auto",
               "enum": [
+                "auto",
                 "percent",
                 "value",
                 "label",
@@ -133,6 +134,17 @@
               "description": "Keep the n largest slices and group the rest into one \"Other\" slice. The Other slice is never highlighted",
               "type": "number",
               "minimum": 1
+            },
+            "hatch": {
+              "description": "Slices to draw with diagonal stripes, to set them apart: an estimate, a share that is not final. Slice names, \"last\" for the last slice, or \"auto\" for the slices whose names mark an estimate (\"2025E\", \"Other (est.)\", \"Forecast\"). The legend mark carries the stripes too. For example [\"Other\"] or [\"auto\"]",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hatchLabel": {
+              "description": "What the stripes mean, in a word or two (\"Estimate\"). The card legend gets one more line, a striped mark with this text, when something is hatched. Without it, \"auto\" writes that line itself when it picks a forecast range (\"Forecast\") or categories and slices whose names mark an estimate (\"Estimate\"); \"\" leaves the line out. A card with no legend set shows that line alone, and with it card.legend \"toggle\" is a plain legend",
+              "type": "string"
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -257,6 +269,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -307,6 +322,13 @@
               "minimum": 0.2,
               "maximum": 0.9
             },
+            "sweep": {
+              "description": "Ring length in degrees: 360 for a full ring, 180 for a half ring",
+              "default": 360,
+              "type": "number",
+              "minimum": 180,
+              "maximum": 360
+            },
             "centerValue": {
               "description": "Number in the center: \"total\" | \"highlight\" | a number | null (none)",
               "default": "total"
@@ -334,6 +356,17 @@
               "description": "Keep the n largest slices and group the rest into one \"Other\" slice. The Other slice is never highlighted",
               "type": "number",
               "minimum": 1
+            },
+            "hatch": {
+              "description": "Slices to draw with diagonal stripes, to set them apart: an estimate, a share that is not final. Slice names, \"last\" for the last slice, or \"auto\" for the slices whose names mark an estimate (\"2025E\", \"Other (est.)\", \"Forecast\"). The legend mark carries the stripes too. For example [\"Other\"] or [\"auto\"]",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hatchLabel": {
+              "description": "What the stripes mean, in a word or two (\"Estimate\"). The card legend gets one more line, a striped mark with this text, when something is hatched. Without it, \"auto\" writes that line itself when it picks a forecast range (\"Forecast\") or categories and slices whose names mark an estimate (\"Estimate\"); \"\" leaves the line out. A card with no legend set shows that line alone, and with it card.legend \"toggle\" is a plain legend",
+              "type": "string"
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -458,6 +491,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -650,6 +686,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -857,6 +896,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -1049,6 +1091,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -1238,6 +1283,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -1421,6 +1469,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -1604,6 +1655,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -1775,6 +1829,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -1858,6 +1915,14 @@
               "type": "number",
               "minimum": 2,
               "maximum": 12
+            },
+            "colorScale": {
+              "description": "\"heat\" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). \"accent\" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec",
+              "default": "accent",
+              "enum": [
+                "accent",
+                "heat"
+              ]
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -1982,6 +2047,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -2178,6 +2246,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -2410,6 +2481,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -2459,7 +2533,7 @@
               "description": "Series field (long tables) (string)"
             },
             "lower": {
-              "description": "Lower bound of the range band. In wide tables an array in the order of y (number)",
+              "description": "Lower bound of the range band. In wide tables an array in the order of y. With one y field, an array draws nested bands, outermost first (number)",
               "anyOf": [
                 {
                   "type": "string"
@@ -2474,7 +2548,7 @@
               ]
             },
             "upper": {
-              "description": "Upper bound of the range band. Same shape as lower (number)",
+              "description": "Upper bound of the range band. Same shape as lower; with one y field, each field pairs with the lower field in the same position (number)",
               "anyOf": [
                 {
                   "type": "string"
@@ -2587,7 +2661,7 @@
               "default": false
             },
             "annotations": {
-              "description": "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading. [{ type, x, y, from, label }]",
+              "description": "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading, and a note (a short remark tied to one point). [{ type, x, y, from, label }]",
               "type": "array",
               "items": {
                 "type": "object",
@@ -2602,15 +2676,16 @@
                       "event",
                       "forecast",
                       "trend",
-                      "weekends"
+                      "weekends",
+                      "note"
                     ],
-                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x)"
+                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x) | \"note\" a short remark tied to one point (line, area, vertical bar)"
                   },
                   "x": {
-                    "description": "event: the x value. band: [from, to] on x"
+                    "description": "event, note: the x value. band: [from, to] on x"
                   },
                   "y": {
-                    "description": "line: the y value. band: [low, high] on y",
+                    "description": "line: the y value. band: [low, high] on y. note: the y of the point (optional: the highlighted series' value, or the top of the bar, at x)",
                     "anyOf": [
                       {
                         "type": "number"
@@ -2799,6 +2874,9 @@
         "theme": {
           "$ref": "#/$defs/theme"
         },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
         "facet": {
           "type": "object",
           "description": "Small multiples: the same chart once per value of one field, in a grid, with hover shared across panels. For when one chart would hold too many series to read",
@@ -2813,7 +2891,7 @@
             "columns": {
               "type": "integer",
               "minimum": 1,
-              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more"
+              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more (300px for horizontal bars)"
             },
             "scale": {
               "enum": [
@@ -2874,7 +2952,7 @@
               "description": "Series field (string)"
             },
             "lower": {
-              "description": "Lower bound of the range band, with stack \"none\" only. In wide tables an array in the order of y (number)",
+              "description": "Lower bound of the range band, with stack \"none\" only. In wide tables an array in the order of y. With one y field, an array draws nested bands, outermost first (number)",
               "anyOf": [
                 {
                   "type": "string"
@@ -2889,7 +2967,7 @@
               ]
             },
             "upper": {
-              "description": "Upper bound of the range band. Same shape as lower (number)",
+              "description": "Upper bound of the range band. Same shape as lower; with one y field, each field pairs with the lower field in the same position (number)",
               "anyOf": [
                 {
                   "type": "string"
@@ -2977,7 +3055,7 @@
               "default": false
             },
             "annotations": {
-              "description": "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading. [{ type, x, y, from, label }]",
+              "description": "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading, and a note (a short remark tied to one point). [{ type, x, y, from, label }]",
               "type": "array",
               "items": {
                 "type": "object",
@@ -2992,15 +3070,16 @@
                       "event",
                       "forecast",
                       "trend",
-                      "weekends"
+                      "weekends",
+                      "note"
                     ],
-                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x)"
+                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x) | \"note\" a short remark tied to one point (line, area, vertical bar)"
                   },
                   "x": {
-                    "description": "event: the x value. band: [from, to] on x"
+                    "description": "event, note: the x value. band: [from, to] on x"
                   },
                   "y": {
-                    "description": "line: the y value. band: [low, high] on y",
+                    "description": "line: the y value. band: [low, high] on y. note: the y of the point (optional: the highlighted series' value, or the top of the bar, at x)",
                     "anyOf": [
                       {
                         "type": "number"
@@ -3064,6 +3143,17 @@
               "items": {
                 "type": "string"
               }
+            },
+            "hatch": {
+              "description": "Series to draw with diagonal stripes, to set them apart: an estimate, a plan. Series names. The legend mark carries the stripes too. \"forecast\" keeps the stripes to the range of a forecast annotation, on the named series or on every series when none is named. \"auto\" lets the chart choose: that range when there is a forecast annotation, otherwise the series whose names mark an estimate (\"Forecast\", \"2025E\"). For example [\"Plan\"], [\"forecast\"] or [\"auto\"]",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hatchLabel": {
+              "description": "What the stripes mean, in a word or two (\"Estimate\"). The card legend gets one more line, a striped mark with this text, when something is hatched. Without it, \"auto\" writes that line itself when it picks a forecast range (\"Forecast\") or categories and slices whose names mark an estimate (\"Estimate\"); \"\" leaves the line out. A card with no legend set shows that line alone, and with it card.legend \"toggle\" is a plain legend",
+              "type": "string"
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -3189,6 +3279,9 @@
         "theme": {
           "$ref": "#/$defs/theme"
         },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
         "facet": {
           "type": "object",
           "description": "Small multiples: the same chart once per value of one field, in a grid, with hover shared across panels. For when one chart would hold too many series to read",
@@ -3203,7 +3296,7 @@
             "columns": {
               "type": "integer",
               "minimum": 1,
-              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more"
+              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more (300px for horizontal bars)"
             },
             "scale": {
               "enum": [
@@ -3440,6 +3533,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -3502,6 +3598,36 @@
                   "minItems": 1
                 }
               ]
+            },
+            "lower": {
+              "description": "Lower end of each bar's error bar, on single and grouped bars. In wide tables an array in the order of y (number)",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "upper": {
+              "description": "Upper end of each bar's error bar. Same shape as lower (number)",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ]
             }
           },
           "required": [
@@ -3532,7 +3658,7 @@
               ]
             },
             "sort": {
-              "description": "true sorts by value (single series). With layout \"diverging\", \"positive\" or \"negative\" sorts rows by that side's total, largest first",
+              "description": "true sorts largest first: by value with one series, by the row total with several, and by the first series when every row is drawn to one length (100% bars). With layout \"diverging\", \"positive\" or \"negative\" sorts rows by that side's total, largest first",
               "default": false
             },
             "negative": {
@@ -3567,7 +3693,7 @@
               ]
             },
             "annotations": {
-              "description": "Notes drawn on vertical bars: target band, period, reference line, event, forecast (later bars turn pale with a dashed outline), trend line. [{ type, x, y, from, label }]",
+              "description": "Notes drawn on vertical bars: target band, period, reference line, event, forecast (later bars turn pale with a dashed outline), trend line, and a note (a short remark tied to one bar). [{ type, x, y, from, label }]",
               "type": "array",
               "items": {
                 "type": "object",
@@ -3582,15 +3708,16 @@
                       "event",
                       "forecast",
                       "trend",
-                      "weekends"
+                      "weekends",
+                      "note"
                     ],
-                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x)"
+                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x) | \"note\" a short remark tied to one point (line, area, vertical bar)"
                   },
                   "x": {
-                    "description": "event: the x value. band: [from, to] on x"
+                    "description": "event, note: the x value. band: [from, to] on x"
                   },
                   "y": {
-                    "description": "line: the y value. band: [low, high] on y",
+                    "description": "line: the y value. band: [low, high] on y. note: the y of the point (optional: the highlighted series' value, or the top of the bar, at x)",
                     "anyOf": [
                       {
                         "type": "number"
@@ -3621,6 +3748,43 @@
               "items": {
                 "type": "string"
               }
+            },
+            "hatch": {
+              "description": "Names to draw with diagonal stripes, to set a part apart: an estimate, a month still being counted, a plan. A category name hatches that bar (\"last\" is the last category, whatever its name, and \"forecast\" the bars in the range of a forecast annotation), a series name that series (and its legend mark), and both together only the segment where they meet. \"auto\" lets the chart choose: the forecast range when there is a forecast annotation, otherwise the names that mark an estimate themselves (\"2025E\", \"Q4 (est.)\", \"Forecast\"). For example [\"Q4\"], [\"last\"], [\"forecast\"], [\"Plan\"], [\"Q4\", \"Overseas\"] or [\"auto\"]",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hatchLabel": {
+              "description": "What the stripes mean, in a word or two (\"Estimate\"). The card legend gets one more line, a striped mark with this text, when something is hatched. Without it, \"auto\" writes that line itself when it picks a forecast range (\"Forecast\") or categories and slices whose names mark an estimate (\"Estimate\"); \"\" leaves the line out. A card with no legend set shows that line alone, and with it card.legend \"toggle\" is a plain legend",
+              "type": "string"
+            },
+            "hollow": {
+              "description": "Names to draw hollow, the way plans and targets are marked next to filled actuals: a faint face with a line at the value end in the text colour (a highlighted bar keeps its accent). A category name hollows that bar, a series name that series (and its legend mark), and both together only the segment where they meet. \"auto\" picks the names that say they are a plan: a category or series named just plan, target or budget, or a period followed by one (\"2026 plan\", \"FY26 budget\", \"Q4 target\"), categories first; \"last\" is only a name here. Stripes (hatch) can sit on a hollow bar. For example [\"2026 plan\"], [\"Target\"] or [\"auto\"]",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "hollowLabel": {
+              "description": "What the hollow marks mean, in a word or two (\"Plan\"). The card legend gets one more line, a hollow mark with this text, when something is drawn hollow. Without it, \"auto\" writes that line itself when it picks categories by their names: the word they end with in the chart's language (\"Plan\", \"Target\", \"Budget\", and \"Plan\" when they mix; a series it picks whole has a hollow legend mark of its own); \"\" leaves the line out. A card with no legend set shows that line alone, and with it card.legend \"toggle\" is a plain legend",
+              "type": "string"
+            },
+            "overlap": {
+              "description": "Plan and actual in one place on grouped bars, so each actual reads against its plan: \"inside\" draws the actual as a bar half as wide inside the plan, \"line\" keeps the actual bar and marks the plan with a line across it (a bullet graph's target). The plan is the one series drawn hollow (without a hollow option, the series named plan, target or budget, as hollow \"auto\" picks it), paired with the first other series; other series keep their place",
+              "enum": [
+                "inside",
+                "line"
+              ]
+            },
+            "limit": {
+              "description": "A limit on the value axis: a dashed line, the part of each mark past it in the secondary accent, and each item's distance from it",
+              "type": "number"
+            },
+            "limitLabel": {
+              "description": "Word before the limit value on the line's label. Default \"Limit\"",
+              "type": "string"
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -3746,6 +3910,9 @@
         "theme": {
           "$ref": "#/$defs/theme"
         },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
         "facet": {
           "type": "object",
           "description": "Small multiples: the same chart once per value of one field, in a grid, with hover shared across panels. For when one chart would hold too many series to read",
@@ -3760,7 +3927,7 @@
             "columns": {
               "type": "integer",
               "minimum": 1,
-              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more"
+              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more (300px for horizontal bars)"
             },
             "scale": {
               "enum": [
@@ -3950,6 +4117,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -4152,6 +4322,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -4334,6 +4507,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -4532,6 +4708,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -4716,6 +4895,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -4778,6 +4960,11 @@
             },
             "zero": {
               "description": "Include 0 on the axis",
+              "default": false,
+              "type": "boolean"
+            },
+            "arrow": {
+              "description": "Draw each row as an arrow from the start value to the end value, in place of two dots",
               "default": false,
               "type": "boolean"
             },
@@ -4904,6 +5091,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -5083,6 +5273,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -5142,6 +5335,14 @@
               "description": "Dot count that switches to canvas",
               "default": 2000,
               "type": "number"
+            },
+            "layout": {
+              "description": "\"swarm\" spreads the dots so none overlap; \"strip\" puts every dot of a group on one line, see-through, so crowded values read darker",
+              "default": "swarm",
+              "enum": [
+                "swarm",
+                "strip"
+              ]
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -5266,6 +5467,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -5451,6 +5655,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -5646,6 +5853,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -5822,6 +6032,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -5900,6 +6113,14 @@
               "type": "number",
               "minimum": 2,
               "maximum": 12
+            },
+            "colorScale": {
+              "description": "\"heat\" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). \"accent\" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec",
+              "default": "accent",
+              "enum": [
+                "accent",
+                "heat"
+              ]
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -6024,6 +6245,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -6198,6 +6422,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -6271,6 +6498,14 @@
               },
               "minItems": 2,
               "maxItems": 2
+            },
+            "limit": {
+              "description": "A limit on the value axis: a dashed line, the part of each mark past it in the secondary accent, and each item's distance from it",
+              "type": "number"
+            },
+            "limitLabel": {
+              "description": "Word before the limit value on the line's label. Default \"Limit\"",
+              "type": "string"
             },
             "height": {
               "description": "Height in px. Without it, each chart picks a default that fits its width",
@@ -6395,6 +6630,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -6576,6 +6814,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -6686,15 +6927,16 @@
                       "event",
                       "forecast",
                       "trend",
-                      "weekends"
+                      "weekends",
+                      "note"
                     ],
-                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x)"
+                    "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x) | \"note\" a short remark tied to one point (line, area, vertical bar)"
                   },
                   "x": {
-                    "description": "event: the x value. band: [from, to] on x"
+                    "description": "event, note: the x value. band: [from, to] on x"
                   },
                   "y": {
-                    "description": "line: the y value. band: [low, high] on y",
+                    "description": "line: the y value. band: [low, high] on y. note: the y of the point (optional: the highlighted series' value, or the top of the bar, at x)",
                     "anyOf": [
                       {
                         "type": "number"
@@ -6846,6 +7088,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -7030,6 +7275,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -7260,6 +7508,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -7485,6 +7736,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -7778,6 +8032,9 @@
         "theme": {
           "$ref": "#/$defs/theme"
         },
+        "look": {
+          "$ref": "#/$defs/look"
+        },
         "facet": {
           "type": "object",
           "description": "Small multiples: the same chart once per value of one field, in a grid, with hover shared across panels. For when one chart would hold too many series to read",
@@ -7792,7 +8049,7 @@
             "columns": {
               "type": "integer",
               "minimum": 1,
-              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more"
+              "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more (300px for horizontal bars)"
             },
             "scale": {
               "enum": [
@@ -7874,6 +8131,14 @@
               "type": "number",
               "minimum": 2,
               "maximum": 12
+            },
+            "colorScale": {
+              "description": "\"heat\" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). \"accent\" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec",
+              "default": "accent",
+              "enum": [
+                "accent",
+                "heat"
+              ]
             },
             "labels": {
               "description": "Language of region names on the Korean grids: on tiles, in the tooltip, the screen reader sentence and the table. \"auto\" uses the Korean short names when a matched region value in the data contains Hangul, otherwise the locale's language. Numbers and other text follow locale, and custom grids keep their own labels",
@@ -8007,6 +8272,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -8099,6 +8367,14 @@
               "type": "number",
               "minimum": 2,
               "maximum": 12
+            },
+            "colorScale": {
+              "description": "\"heat\" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). \"accent\" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec",
+              "default": "accent",
+              "enum": [
+                "accent",
+                "heat"
+              ]
             },
             "ranking": {
               "description": "Ranked list of the highest and lowest regions beside the map. \"auto\" shows it when the chart is at least 600px wide",
@@ -8236,6 +8512,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -8439,6 +8718,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -8638,6 +8920,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -8860,6 +9145,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -9069,13 +9357,16 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
     },
     {
       "title": "Symbol map",
-      "description": "One circle per place on a pale map, its area proportional to the value. Use when: Amounts that sit at a point, such as users per city, revenue per store or traffic per data centre, where absolute sizes should compare directly. Avoid when: The value is a rate across a whole region (use choropleth), or the places are so many and so close that circles cover each other (aggregate first)",
+      "description": "One circle per place on a pale map, its area proportional to the value. Use when: Amounts that sit at a point, such as users per city, revenue per store or traffic per data centre, where absolute sizes should compare directly. Avoid when: The value is a rate across a whole region (use choropleth), or the places are so many and so close that circles cover each other (aggregate first, or draw thin spikes with shape \"spike\")",
       "type": "object",
       "required": [
         "type",
@@ -9146,8 +9437,16 @@
               "description": "GeoJSON property that holds the region name",
               "type": "string"
             },
+            "shape": {
+              "description": "\"circle\" sizes circles by area; \"spike\" draws a thin upright spike whose height is proportional to the value, so crowded places overlap less",
+              "default": "circle",
+              "enum": [
+                "circle",
+                "spike"
+              ]
+            },
             "sizeRange": {
-              "description": "Circle radius range [smallest, largest] in px. By default it follows the width. The largest radius is capped at an eighth of the chart's shorter side",
+              "description": "Size range [smallest, largest] in px: circle radii, or spike heights with shape \"spike\" (the smallest keeps tiny values visible). By default it follows the width, and the tallest spike is about a quarter of the map height. The largest radius is capped at an eighth of the chart's shorter side, the tallest spike at half the chart height",
               "type": "array",
               "items": {
                 "type": "number"
@@ -9163,7 +9462,7 @@
               ]
             },
             "legend": {
-              "description": "Show the size legend (two or three reference circles)",
+              "description": "Show the size legend (two or three reference circles or spikes)",
               "default": true,
               "type": "boolean"
             },
@@ -9290,6 +9589,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -9499,6 +9801,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -9739,6 +10044,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -9820,6 +10128,14 @@
               "type": "number",
               "minimum": 2,
               "maximum": 12
+            },
+            "colorScale": {
+              "description": "\"heat\" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). \"accent\" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec",
+              "default": "accent",
+              "enum": [
+                "accent",
+                "heat"
+              ]
             },
             "showValues": {
               "description": "Values in cells. \"auto\" shows them when they fit",
@@ -9960,6 +10276,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -10202,6 +10521,9 @@
         },
         "theme": {
           "$ref": "#/$defs/theme"
+        },
+        "look": {
+          "$ref": "#/$defs/look"
         }
       },
       "additionalProperties": false
@@ -10345,12 +10667,26 @@
                       "dash",
                       "circle"
                     ]
+                  },
+                  "hatch": {
+                    "type": "boolean"
+                  },
+                  "hollow": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
               }
             }
           ]
+        },
+        "legendPosition": {
+          "enum": [
+            "below",
+            "beside"
+          ],
+          "default": "below",
+          "description": "\"below\" (default) puts the legend on its own rows under the subtitle, starting at the left. \"beside\" puts it to the right of the subtitle while it fits on that row"
         },
         "sample": {
           "anyOf": [
@@ -10420,6 +10756,55 @@
           }
         }
       ]
+    },
+    "look": {
+      "type": "object",
+      "description": "A mood, step, place and brand colour applied over theme. For example { \"mood\": \"print\", \"step\": 2, \"place\": \"report\" }",
+      "properties": {
+        "mood": {
+          "enum": [
+            "print",
+            "night"
+          ],
+          "description": "\"print\" (off-white sheet) or \"night\" (deep ink). Without it the theme's tokens are used"
+        },
+        "step": {
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "1 draws colours and shapes only (default). 2 also lays a surface on the data marks (print grain, night gradient)"
+        },
+        "place": {
+          "enum": [
+            "daily",
+            "report",
+            "story",
+            "poster"
+          ],
+          "description": "Where the chart is seen. \"daily\" (a screen looked at every day) stays flat even at step 2, unless surface is named"
+        },
+        "accent": {
+          "type": "string",
+          "description": "Brand colour that replaces the accent, such as \"#E4572E\". Accent text, text on the accent and the tint are derived from it with the contrast rules kept"
+        },
+        "palette": {
+          "enum": [
+            "tints"
+          ],
+          "description": "\"tints\" turns the grey fills (other items) into lighter shades of the accent, so the chart reads as one hue in several strengths. Without it they stay grey"
+        },
+        "surface": {
+          "enum": [
+            "gradient",
+            "grain",
+            "dither"
+          ],
+          "description": "The surface at step 2 in place of the mood's own: \"gradient\", \"grain\" or \"dither\" (a fine dot screen in each mark's own colour, fading toward its base). No effect at step 1. In a daily place, naming it turns the surface on"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

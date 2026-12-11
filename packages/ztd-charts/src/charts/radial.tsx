@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { ChartFrame, Txt } from "../core/ChartFrame";
+import { fillClass } from "../core/surface";
 import { arcLine, polar, TAU } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { swatch } from "../core/palette";
-import { truncate } from "../core/text";
+import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
@@ -175,7 +176,7 @@ function TickArc(props: { cx: number; cy: number; r: number; len: number; start:
 export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
   const data = useMemo(() => props.data ?? ([{ value: props.value ?? 0, target: props.target }] as unknown as T[]), [props.data, props.value, props.target]);
   const variant = props.variant ?? "arc";
-  const c = useChart({ ...props, data } as BaseChartProps<T>, { height: (w) => (variant === "semi" ? Math.max(150, Math.min(210, w * 0.5)) : Math.max(180, Math.min(240, w * 0.6))), duration: 1100, format: "integer" });
+  const c = useChart({ ...props, data } as BaseChartProps<T>, { height: (w) => (variant === "semi" ? Math.max(150, Math.min(210, w * 0.5)) : Math.max(180, Math.min(240, w * 0.6))), duration: 1100, format: "integer", notFields: ["label"] });
   const { p, width: W, height: H } = c;
   const gv = numGetter(props.valueKey, "value");
   const gt = numGetter(props.targetKey, "target");
@@ -188,9 +189,27 @@ export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
   const sweepDeg = variant === "ring" ? 360 : variant === "semi" ? 180 : 240;
   const span = (sweepDeg / 360) * TAU;
   const start = variant === "ring" ? 0 : -span / 2;
-  const R = variant === "semi" ? Math.max(30, Math.min(H - 26, W / 2 - 10)) : Math.max(30, Math.min(H / 2 - 6, W / 2 - 10));
+  const msg = MSG[c.lang];
+  const targetText = `${msg.target} ${c.fmt(target)}`;
+  const ta = start + span * tfrac;
+  let R = variant === "semi" ? Math.max(30, Math.min(H - 30, W / 2 - 10)) : Math.max(30, Math.min(H / 2 - 6, W / 2 - 10));
   const cx = W / 2;
-  const cy = variant === "semi" ? H - 18 : variant === "ring" ? H / 2 : H / 2 + R * 0.12;
+  // A half circle keeps 22px under its flat side for the end labels, which sit below the round ends of the arc
+  let cy = variant === "semi" ? H - 22 : variant === "ring" ? H / 2 : H / 2 + R * 0.12;
+  if (variant === "semi") {
+    const label = Number.isFinite(tfrac) && c.showLabels;
+    const k = Math.cos(ta);
+    if (label) {
+      // The target label stays inside the chart: the half circle shrinks until the label fits beside its tick, 14px out from the arc
+      const w = textWidth(targetText, 10.5, 700);
+      const s = Math.abs(Math.sin(ta));
+      if (s > 0.01) R = Math.min(R, (W / 2 - 2 - (s > 0.2 ? w : w / 2)) / s - 14);
+      if (k > 0.01) R = Math.min(R, (cy - 8) / k - 14);
+      R = Math.max(30, R);
+    }
+    // A half circle smaller than the height allows sits in the middle of the spare height
+    cy -= Math.max(0, cy - Math.max(R + 8, label ? (R + 14) * k + 8 : 0)) / 2;
+  }
   const thick = Math.max(8, Math.min(variant === "ring" ? 16 : 20, R * 0.17));
 
   const marks = useMemo<Mark<null>[]>(() => [{ key: "v", to: [frac, value], from: [0, min], enter: [0, min], data: null }], [frac, value, min]);
@@ -198,7 +217,6 @@ export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
   const cur = m.get("v") ?? [frac, value];
   const accent = swatch(p, "accent");
   const bands = props.bands?.filter((b) => b > min && b < max) ?? [];
-  const msg = MSG[c.lang];
   const name = props.label ?? c.t.value;
   const range = msg.span(c.fmt(min), c.fmt(max));
   // No rows and no value prop: no event, so the frame describes the chart as empty instead of as a 0.
@@ -221,7 +239,7 @@ export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
               const [x1, y1] = polar(cx, cy, R + 2, start + span * f);
               return <line key={k} x1={x0} y1={y0} x2={x1} y2={y1} stroke={p.paint("panel")} strokeWidth={2} />;
             })}
-            {cur[0] > 0.002 ? <path d={arcLine(cx, cy, R - thick / 2, start, start + span * cur[0])} fill="none" stroke={accent.fill} strokeWidth={thick} strokeLinecap="round" /> : null}
+            {cur[0] > 0.002 ? <path d={arcLine(cx, cy, R - thick / 2, start, start + span * cur[0])} className={fillClass(p.theme)} fill="none" stroke={accent.fill} strokeWidth={thick} strokeLinecap="round" /> : null}
           </>
         )}
         {Number.isFinite(tfrac) ? (
@@ -232,7 +250,8 @@ export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
           })()
         ) : null}
       </g>
-      <Txt x={cx} y={variant === "semi" ? cy - big * 0.55 : cy - (props.label ? big * 0.18 : 0)} anchor="middle" size={big} weight={800} fill={p.paint("ink")} letterSpacing={-1}>
+      {/* The caption sits 0.68 × the number's size below the number. In a half circle the caption keeps its place on the flat side and the number stands above it */}
+      <Txt x={cx} y={variant === "semi" ? cy - (props.label ? 6 + big * 0.68 : big * 0.55) : cy - (props.label ? big * 0.18 : 0)} anchor="middle" size={big} weight={800} fill={p.paint("ink")} letterSpacing={-1}>
         {c.fv(cur[1])}
       </Txt>
       {props.label ? (
@@ -245,7 +264,7 @@ export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
           {(() => {
             const [x0, y0] = polar(cx, cy, R - thick / 2, start);
             const [x1, y1] = polar(cx, cy, R - thick / 2, start + span);
-            const off = variant === "semi" ? 12 : thick / 2 + 10;
+            const off = thick / 2 + (variant === "semi" ? 6 : 10);
             return (
               <>
                 <Txt x={x0} y={y0 + off} anchor="middle" size={10} fill={p.paint("muted")}>
@@ -261,11 +280,11 @@ export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
       ) : null}
       {Number.isFinite(target) && c.showLabels && variant !== "ring" ? (
         (() => {
-          const [x, y] = polar(cx, cy, R + 14, start + span * tfrac);
-          const s = Math.sin(start + span * tfrac);
+          const [x, y] = polar(cx, cy, R + 14, ta);
+          const s = Math.sin(ta);
           return (
             <Txt x={x} y={y} anchor={s > 0.2 ? "start" : s < -0.2 ? "end" : "middle"} size={10.5} weight={700} fill={p.paint("ink")} opacity={m.fade(600, 300)}>
-              {`${msg.target} ${c.fmt(target)}`}
+              {targetText}
             </Txt>
           );
         })()

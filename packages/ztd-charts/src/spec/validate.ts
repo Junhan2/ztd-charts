@@ -1,9 +1,11 @@
 import { parseCSV } from "../data/parse";
+import { parseColor } from "../theme/color";
+import { LOOK_VALUES } from "../theme/lookValues";
 import { hasField, numGetter, strGetter, toNumber, uniq } from "../data/accessor";
 import { markPercentile } from "../data/percentile";
 import { HISTOGRAM_MAX_GROUPS, isPreBinned } from "../layout/stats";
 import { ARC_MAX_DOTS } from "../layout/seats";
-import { dimensionLinks, SANKEY_MAX_DIMENSIONS, SANKEY_MAX_VALUES } from "../layout/sankey";
+import { dimensionLinks, SANKEY_MAX_DIMENSIONS, SANKEY_MAX_VALUES, sankeyLoops } from "../layout/sankey";
 import { r2 } from "../core/geometry";
 import { gridName, mergedAway, resolveGrid, TILE_MAPS, tileMatcher, tileNames, type TileDef } from "../layout/tileGrid";
 import { readTimeline, timelineDomain } from "../layout/timeline";
@@ -14,47 +16,14 @@ import { GEOJSON_LIMITS, geojsonShapes, geojsonSize } from "../geo/codec";
 import { BUILTIN_MAPS, chooseMap, isFeatureCollection, isGeoMap, mapExportName, mapMatcher, regionKeys, registeredMaps, type MapChoice } from "../geo/registry";
 import { MAX_FLOWS, MAX_POINTS, choosePlaceMap, flowPlace, placeDomain, placeEntry, placeIn, symbolPlace, validLonLat, type PlaceDomain } from "../geo/places";
 import type { GeoJSONFeatureCollection, GeoMap } from "../geo/types";
+import { HATCH_AUTO, HATCH_FORECAST, HATCH_LAST, saysNotFinal, saysPlanned } from "../core/hatch";
 import { HIGHLIGHT_KEYWORDS } from "../core/highlight";
 import { DMY_RE, ISO_DATE_RE, TEMPLATE_NAMES, TEMPLATE_SLOT, isDateText, isoDay, toDate } from "../core/format";
 import { plural } from "../core/i18n";
-import { FACET_MAX, FACET_TYPES, HORIZON_MAX_SERIES, META, hexBinned, legendToggles, specTemplate } from "./meta";
+import { closest, levenshtein } from "../core/closest";
+import { FACET_MAX, FACET_TYPES, HORIZON_MAX_SERIES, META, TOGGLES, hexBinned, legendToggles, specTemplate } from "./meta";
 import { ANNOTATION_TYPES, CHARTS, COMMON_OPTIONS, getChartDef, TYPE_ALIASES } from "./registry";
 import type { ChartSpec, Lang, OptionDef, SpecIssue, ValidationResult } from "./types";
-
-export function levenshtein(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  if (!m) return n;
-  if (!n) return m;
-  let prev = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i++) {
-    const cur = [i];
-    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[n];
-}
-
-export function closest(word: string, list: readonly string[]): string | null {
-  let best: string | null = null;
-  let bs = Infinity;
-  let bd = Infinity;
-  const w = word.toLowerCase();
-  for (const c of list) {
-    const lc = c.toLowerCase();
-    const d = levenshtein(w, lc);
-    let prefix = 0;
-    while (prefix < w.length && prefix < lc.length && w[prefix] === lc[prefix]) prefix++;
-    // On equal distance, prefer the one with the longer common prefix
-    const score = d - prefix * 0.1;
-    if (score < bs) {
-      bs = score;
-      bd = d;
-      best = c;
-    }
-  }
-  return best !== null && bd <= Math.max(2, Math.floor(word.length / 3)) ? best : null;
-}
 
 /** The spec's data as an array of rows (null for a URL) */
 export function inlineRows(data: unknown): Record<string, unknown>[] | null {
@@ -65,6 +34,44 @@ export function inlineRows(data: unknown): Record<string, unknown>[] | null {
     if (typeof o.csv === "string") return parseCSV(o.csv);
   }
   return null;
+}
+
+/** Keys of card (title and the other text around the chart) */
+const CARD_KEYS = ["number", "title", "subtitle", "takeaway", "level", "legend", "legendPosition", "sample", "replay", "source", "note", "accent", "download"];
+
+/** Option and channel names that ask for colors (color, colors, palette, colorScheme, scheme) */
+const COLOR_WORD = /^(colou?rs?|palette|colou?rScheme|scheme)$/i;
+/** How this library colors, for those names: [English, Korean] */
+const COLOR_HINT: [string, string] = [
+  'Colors come from the theme: the highlighted item gets the accent color and the rest are gray. Choose it with options.highlight, and change the colors with theme, such as theme: { accent: "#0B8FD8" }',
+  '색은 테마에서 와요. 강조한 항목은 강조색, 나머지는 회색이에요. 강조할 항목은 options.highlight로 고르고, 색은 theme: { accent: "#0B8FD8" }처럼 바꿔요',
+];
+
+/** Vega-Lite marks and the chart of the same shape here */
+const VEGA_MARKS: Record<string, string> = { bar: "bar", line: "line", area: "area", point: "scatter", circle: "scatter", square: "scatter", arc: "pie", rect: "heatmap", boxplot: "box" };
+
+/** The field name in a Vega-Lite channel ({ field: "month" } or "month"), "" when there is none */
+function vegaField(v: unknown): string {
+  const f = v && typeof v === "object" ? (v as { field?: unknown }).field : v;
+  return typeof f === "string" ? f : "";
+}
+
+/**
+ * A Vega-Lite spec ({ mark, encoding: { x: { field } } }) as [English, Korean] advice: the spec here with the same chart and fields,
+ * or only that mark is type here when the mark has no chart of the same shape. null when there is no mark
+ */
+function vegaLiteHint(spec: Record<string, unknown>): [string, string] | null {
+  const m = spec.mark;
+  const mark = m && typeof m === "object" ? (m as { type?: unknown }).type : m;
+  if (typeof mark !== "string") return null;
+  const type = VEGA_MARKS[mark];
+  if (!type) return ['This looks like Vega-Lite: "mark" is type here', 'Vega-Lite 꼴이에요. 여기서는 "mark" 대신 type을 써요'];
+  const enc = spec.encoding && typeof spec.encoding === "object" ? (spec.encoding as Record<string, unknown>) : {};
+  // Vega-Lite's color splits series (or names pie slices, or colors heatmap cells); a pie's size is theta
+  const channels: [string, string][] = type === "pie" ? [["label", "color"], ["value", "theta"]] : type === "heatmap" ? [["x", "x"], ["y", "y"], ["value", "color"]] : type === "box" ? [["group", "x"], ["value", "y"]] : [["x", "x"], ["y", "y"], ["series", "color"]];
+  const pairs = channels.map(([k, ch]) => [k, vegaField(enc[ch])]).filter(([, f]) => f);
+  const shape = `{ type: "${type}"${pairs.length ? `, encoding: { ${pairs.map(([k, f]) => `${k}: "${f}"`).join(", ")} }` : ""} }`;
+  return [`This looks like Vega-Lite. Write it as ${shape}`, `Vega-Lite 꼴이에요. ${shape}처럼 써 주세요`];
 }
 
 /** Characters allowed in theme values and legend colors. No ; { } < > \ : which could break out of a CSS declaration or SVG attribute */
@@ -104,6 +111,8 @@ function annotationIssue(a: unknown): [string, string] | null {
   if (type === "band" && !(pair(y) && y.every((n) => typeof n === "number" && Number.isFinite(n))) && !pair(x)) return ['"band" needs y: [low, high] or x: [from, to]', '"band"에는 y: [아래, 위]나 x: [시작, 끝]이 있어야 해요'];
   if (type === "event" && (x === undefined || !label)) return ['"event" needs x and label', '"event"에는 x와 label이 있어야 해요'];
   if (type === "forecast" && from === undefined) return ['"forecast" needs from (the x where the forecast starts)', '"forecast"에는 from(예측이 시작하는 x)이 있어야 해요'];
+  if (type === "note" && (x === undefined || !label)) return ['"note" needs x and label', '"note"에는 x와 label이 있어야 해요'];
+  if (type === "note" && y !== undefined && !(typeof y === "number" && Number.isFinite(y))) return ['"note" y must be a number', '"note"의 y는 숫자여야 해요'];
   return null;
 }
 
@@ -143,8 +152,21 @@ type Report = (path: string, code: string, message: string) => void;
 /** List of a range band's bound fields (an array in the same order as y for a wide table, one for a long table) */
 const fieldList = (v: unknown): unknown[] => (Array.isArray(v) ? v : [v]);
 
+/** Rows where a lower field is above the upper field in the same position. Range bands and error bars draw them swapped */
+function checkCrossed(lo: unknown[], hi: unknown[], rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report): void {
+  let crossed = 0;
+  for (const r of rows ?? []) {
+    for (let s = 0; s < lo.length; s++) {
+      const fa = lo[s];
+      const fb = hi[s];
+      if (typeof fa === "string" && typeof fb === "string" && toNumber(r?.[fa]) > toNumber(r?.[fb])) crossed++;
+    }
+  }
+  if (crossed) warn("encoding.lower", "band_crossed", t(`lower is above upper in ${crossed === 1 ? "1 row" : `${crossed} rows`}. They are swapped when drawn`, `${crossed}개 행에서 lower가 upper보다 커요. 바꿔서 그려요`));
+}
+
 /**
- * Range band checks (line, area). Only one bound, field count, stacked area (error), rows where lower exceeds upper (drawn swapped), bandFrom without a forecast annotation
+ * Range band checks (line, area). Only one bound, field count (with one y field, arrays pair up into nested bands), stacked area (error), rows where lower exceeds upper (drawn swapped), bandFrom without a forecast annotation
  */
 function checkBand(type: string, enc: Record<string, unknown>, opts: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, err: Report, warn: Report): void {
   const { lower, upper, y, series } = enc;
@@ -157,30 +179,31 @@ function checkBand(type: string, enc: Record<string, unknown>, opts: Record<stri
   const hi = fieldList(upper);
   const wide = Array.isArray(y);
   const yCount = wide ? y.length : 1;
-  if (wide ? lo.length !== yCount || hi.length !== yCount : lo.length > 1 || hi.length > 1)
+  const n = Math.min(lo.length, hi.length);
+  if (wide ? lo.length !== yCount || hi.length !== yCount : lo.length !== hi.length)
     warn(
       "encoding.lower",
       "band_fields",
       wide
         ? t(`lower and upper need one field for each of the ${yCount} y fields. Series without one draw no band`, `lower와 upper에는 y 필드 ${yCount}개마다 필드가 하나씩 있어야 해요. 없는 계열은 띠를 그리지 않아요`)
-        : t("lower and upper take one field each when y is one field. Only the first is used", "y가 필드 하나면 lower와 upper도 필드 하나씩이에요. 첫 필드만 써요"),
+        : t(`lower and upper pair up in order, one band per pair, but lower has ${plural(lo.length, "field")} and upper has ${hi.length}. ${n === 1 ? "Only the first pair is" : `Only the first ${n} pairs are`} drawn`, `lower와 upper는 순서대로 짝지어 띠를 하나씩 그리는데 lower 필드는 ${lo.length}개, upper 필드는 ${hi.length}개예요. 앞의 ${n}쌍만 그려요`),
     );
   if (type === "area") {
     const many = yCount > 1 || (typeof series === "string" && (!rows || new Set(rows.map((r) => String(r?.[series]))).size > 1));
     if (opts.stack === "stacked" || opts.stack === "percent" || (opts.stack === undefined && many))
       err("options.stack", "band_stacked", t('A range band cannot go on stacked areas. Set options.stack to "none"', '쌓은 영역에는 범위 띠를 그릴 수 없어요. options.stack을 "none"으로 두세요'));
   }
-  let crossed = 0;
-  for (const r of rows ?? []) {
-    for (let s = 0; s < lo.length; s++) {
-      const fa = lo[s];
-      const fb = hi[s];
-      if (typeof fa === "string" && typeof fb === "string" && toNumber(r?.[fa]) > toNumber(r?.[fb])) crossed++;
-    }
-  }
-  if (crossed) warn("encoding.lower", "band_crossed", t(`lower is above upper in ${crossed === 1 ? "1 row" : `${crossed} rows`}. They are swapped when drawn`, `${crossed}개 행에서 lower가 upper보다 커요. 바꿔서 그려요`));
+  checkCrossed(lo, hi, rows, t, warn);
   if (opts.bandFrom === "forecast" && !(Array.isArray(opts.annotations) && opts.annotations.some((a) => typeof a === "object" && a?.type === "forecast")))
     warn("options.bandFrom", "band_no_forecast", t('bandFrom "forecast" needs a forecast annotation. Without one no band is drawn', 'bandFrom "forecast"에는 forecast 주석이 있어야 해요. 없으면 띠를 그리지 않아요'));
+}
+
+/** Error bar checks (bar): drawn on single and grouped bars only, and rows where lower is above upper (drawn swapped) */
+function checkErrorBars(enc: Record<string, unknown>, opts: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report): void {
+  if (enc.lower === undefined || enc.upper === undefined) return;
+  if (typeof opts.layout === "string" && opts.layout !== "grouped")
+    warn("options.layout", "error_bars_ignored", t(`Error bars need single or grouped bars (layout "grouped"), so none are drawn with layout "${opts.layout}"`, `오차 막대는 단일 막대나 묶은 막대(layout "grouped")에만 그려요. layout "${opts.layout}"에서는 그리지 않아요`));
+  checkCrossed(fieldList(enc.lower), fieldList(enc.upper), rows, t, warn);
 }
 
 /**
@@ -229,9 +252,8 @@ function checkDuplicates(enc: Record<string, unknown>, opts: Record<string, unkn
 /** With more slices than this, suggests grouping into Other (options.other) */
 const MANY_SLICES = 8;
 
-/** Pie, donut: slices of 0 or less are dropped silently, and many slices are hard to tell apart */
-function checkSlices(enc: Record<string, unknown>, opts: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report): void {
-  if (!rows) return;
+/** Rows whose value is 0 or less, which get no area in a pie, donut, treemap or sunburst: their count, and the first 3 as "label value" */
+function nonPositive(enc: Record<string, unknown>, rows: Record<string, unknown>[], t: (en: string, ko: string) => string): { n: number; list: string } {
   const lf = fieldOf(enc, "label");
   const vf = fieldOf(enc, "value");
   const shown: string[] = [];
@@ -242,10 +264,14 @@ function checkSlices(enc: Record<string, unknown>, opts: Record<string, unknown>
     n++;
     if (shown.length < 3) shown.push(`${cellText(r?.[lf])} ${v}`);
   }
-  if (n) {
-    const list = listText(shown, n, t);
-    warn("encoding.value", "nonpositive_slice", t(`${plural(n, "slice is", "slices are")} 0 or less and left out (${list})`, `0 이하인 조각 ${n}개는 빼고 그려요(${list})`));
-  }
+  return { n, list: listText(shown, n, t) };
+}
+
+/** Pie, donut: slices of 0 or less are dropped silently, and many slices are hard to tell apart */
+function checkSlices(enc: Record<string, unknown>, opts: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report): void {
+  if (!rows) return;
+  const { n, list } = nonPositive(enc, rows, t);
+  if (n) warn("encoding.value", "nonpositive_slice", t(`${plural(n, "slice is", "slices are")} 0 or less and left out (${list})`, `0 이하인 조각 ${n}개는 빼고 그려요(${list})`));
   if (rows.length > MANY_SLICES && opts.other === undefined)
     warn("options.other", "many_slices", t(`${rows.length} slices are hard to tell apart. options.other: 6 keeps the 6 largest and groups the rest as "Other"`, `조각이 ${rows.length}개라 구분하기 어려워요. options.other: 6이면 큰 조각 6개만 두고 나머지를 "기타"로 묶어요`));
 }
@@ -378,11 +404,13 @@ function checkLogScale(enc: Record<string, unknown>, o: Record<string, unknown>,
 
 /**
  * Checks the bar sort value and diverging bars (layout "diverging"). It is an error when negative or neutral names are not among the series (y fields for a wide table, series values for a long table).
- * Reports negative, neutral, percent and side sort used without diverging, centerLabels where it cannot take effect, and annotations and lines that diverging does not draw
+ * Reports negative, neutral, percent and side sort used without diverging, centerLabels where it cannot take effect, annotations and lines that diverging does not draw, and a limit on stacked, 100% or diverging bars
  */
 function checkDiverging(enc: Record<string, unknown>, o: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, err: Report, warn: Report): void {
   const side = o.sort === "positive" || o.sort === "negative";
   if (o.sort !== undefined && typeof o.sort !== "boolean" && !side) err("options.sort", "bad_option_type", t('options.sort must be true, false, "positive" or "negative"', 'options.sort 값은 true, false, "positive", "negative" 중 하나여야 해요'));
+  if (o.limit !== undefined && o.layout !== undefined && o.layout !== "grouped")
+    warn("options.limit", "limit_ignored", t(`options.limit needs single or grouped bars, so it is not drawn with layout "${o.layout}"`, `options.limit 한계선은 계열이 하나인 막대나 묶은 막대에만 그려요. layout "${o.layout}"에서는 그리지 않아요`));
   // The name column takes the zero line's place, where a neutral series would sit
   if (o.centerLabels === true && (o.layout !== "diverging" || o.orientation === "vertical" || o.neutral !== undefined))
     warn("options.centerLabels", "center_labels_ignored", t('options.centerLabels needs layout "diverging", horizontal bars and no neutral series, so the names stay on the axis', 'options.centerLabels 옵션은 layout "diverging"인 가로 막대에 neutral 계열이 없을 때만 써요. 이름은 축에 그대로 둬요'));
@@ -958,11 +986,18 @@ function checkSymbolMap(rows: Record<string, unknown>[] | null, enc: Record<stri
   }
   unmatchedNames(unmatched, d, "encoding.region", ["No list of cities ships: give cities longitude and latitude (encoding.lon, encoding.lat)", "도시 목록은 없어요: 도시는 경도와 위도(encoding.lon, encoding.lat)를 넣어 주세요"], warn, t);
   if (outsideRegions.size) warn("encoding.region", "region_outside_map", t(`${quoted([...outsideRegions], t)} ${outsideRegions.size === 1 ? "is" : "are"} not drawn on this map${focus ? ` (outside options.focus "${focus}")` : ""}, so ${outsideRegions.size === 1 ? "it is" : "they are"} left out`, `${quoted([...outsideRegions], t)} 행은 이 지도에 그리지 않는 지역이라 빼요${focus ? `(options.focus "${focus}" 밖)` : ""}`));
-  if (notPositive) warn("encoding.size", "size_not_positive", t(`${plural(notPositive, "row has", "rows have")} a size of 0 or less and ${notPositive === 1 ? "is" : "are"} not drawn (circle area follows the value)`, `값이 0 이하인 행 ${notPositive}개는 그리지 않아요(원의 넓이가 값을 따라요)`));
+  const spike = o.shape === "spike";
+  if (notPositive) warn("encoding.size", "size_not_positive", t(`${plural(notPositive, "row has", "rows have")} a size of 0 or less and ${notPositive === 1 ? "is" : "are"} not drawn (${spike ? "spike height" : "circle area"} follows the value)`, `값이 0 이하인 행 ${notPositive}개는 그리지 않아요(${spike ? "스파이크 높이" : "원의 넓이"}가 값을 따라요)`));
   if (drawn > MAX_POINTS) warn("data", "too_many_points", t(`${drawn} places can be drawn, but only the ${MAX_POINTS} largest are, to keep the SVG small. The total, shares and ranks still count every place. Aggregate nearby places first`, `놓을 수 있는 지점이 ${drawn}곳인데 SVG를 작게 두려고 큰 ${MAX_POINTS}곳만 그려요. 합계, 비율, 순위는 모두로 세요. 가까운 지점은 먼저 묶어 주세요`));
   const sr = o.sizeRange;
   if (sr !== undefined && !(Array.isArray(sr) && sr.length === 2 && sr.every((x) => typeof x === "number" && Number.isFinite(x) && x >= 0.5 && x <= 200) && sr[0] <= sr[1]))
-    warn("options.sizeRange", "bad_size_range", t("options.sizeRange must be two radii in px, smallest first, each from 0.5 to 200, for example [3, 24]. The radii are clamped, and the largest is at most an eighth of the chart's shorter side", "options.sizeRange는 작은 값부터 반지름 두 개(px, 각각 0.5~200)여야 해요. 예: [3, 24]. 범위 안으로 묶고, 가장 큰 반지름은 차트 짧은 변의 1/8까지예요"));
+    warn(
+      "options.sizeRange",
+      "bad_size_range",
+      spike
+        ? t("options.sizeRange must be two spike heights in px, smallest first, each from 0.5 to 200, for example [2, 60]. The heights are clamped, and the tallest is at most half the chart height", "options.sizeRange는 작은 값부터 스파이크 높이 두 개(px, 각각 0.5~200)여야 해요. 예: [2, 60]. 범위 안으로 묶고, 가장 높은 스파이크는 차트 높이의 절반까지예요")
+        : t("options.sizeRange must be two radii in px, smallest first, each from 0.5 to 200, for example [3, 24]. The radii are clamped, and the largest is at most an eighth of the chart's shorter side", "options.sizeRange는 작은 값부터 반지름 두 개(px, 각각 0.5~200)여야 해요. 예: [3, 24]. 범위 안으로 묶고, 가장 큰 반지름은 차트 짧은 변의 1/8까지예요"),
+    );
   const h = o.highlight;
   if (typeof h === "string" && !HIGHLIGHT_KEYWORDS.includes(h) && list.length && !list.some((r) => !isBlank(r[labelF]) && String(r[labelF]) === h)) warn("options.highlight", "highlight_not_found", t(`Could not find a place named "${h}" to highlight`, `강조할 "${h}" 지점을 찾지 못했어요`));
 }
@@ -1190,6 +1225,116 @@ function checkSankeyDimensions(rows: Record<string, unknown>[] | null, enc: Reco
 }
 
 /**
+ * Sankey loops (link rows, not dimensions): a flow back to a node earlier on its path is left out of the drawing, and the chart notes it.
+ * The loops come from the same sankeyLoops the chart's layout runs, so the warning names exactly the flows that are left out
+ */
+function checkSankeyLoops(rows: Record<string, unknown>[] | null, enc: Record<string, unknown>, warn: Report, t: (en: string, ko: string) => string) {
+  if (enc.dimensions !== undefined || !rows?.length) return;
+  const gs = strGetter<Record<string, unknown>>(fieldOf(enc, "source"), "source");
+  const gt = strGetter<Record<string, unknown>>(fieldOf(enc, "target"), "target");
+  const gv = numGetter<Record<string, unknown>>(fieldOf(enc, "value"), "value");
+  const { loops } = sankeyLoops([], rows.map((r, i) => ({ source: gs(r, i), target: gt(r, i), value: gv(r, i) || 0 })));
+  if (!loops.length) return;
+  const n = loops.length;
+  const list = listText(loops.slice(0, 3).map((q) => `${q.source} → ${q.target} ${q.value}`), n, t);
+  warn("encoding.target", "sankey_cycle", t(`${plural(n, "flow goes", "flows go")} back to a node earlier on ${n === 1 ? "its" : "their"} path and ${n === 1 ? "is" : "are"} left out of the drawing (${list}). For flows in both directions, use network or chord`, `경로 앞쪽 노드로 되돌아가는 흐름 ${n}개는 빼고 그려요(${list}). 양방향 흐름은 network나 chord로 그려요`));
+}
+
+/** Treemap, sunburst: items of 0 or less get no area and are left out without a word (the same rule and wording as nonpositive_slice) */
+function checkTreeValues(enc: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report) {
+  if (!rows) return;
+  const { n, list } = nonPositive(enc, rows, t);
+  if (n) warn("encoding.value", "nonpositive_value", t(`${plural(n, "item is", "items are")} 0 or less and left out (${list})`, `0 이하인 항목 ${n}개는 빼고 그려요(${list})`));
+}
+
+/** Candle rules in the order they are reported, as [name, sign, name]: each one is broken when it holds */
+const CANDLE_RULES = [["high", "<", "low"], ["open", ">", "high"], ["open", "<", "low"], ["close", ">", "high"], ["close", "<", "low"]] as const;
+
+/** Candlestick: a row with high below low, or open or close outside high and low, is drawn with high and low stretched over open and close, so its own high and low are lost */
+function checkCandles(enc: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report) {
+  if (!rows) return;
+  const f = { open: fieldOf(enc, "open"), high: fieldOf(enc, "high"), low: fieldOf(enc, "low"), close: fieldOf(enc, "close") };
+  const ko = { open: "시가", high: "고가", low: "저가", close: "종가" };
+  const shown: string[] = [];
+  let n = 0;
+  rows.forEach((r, i) => {
+    const v = { open: toNumber(r?.[f.open]), high: toNumber(r?.[f.high]), low: toNumber(r?.[f.low]), close: toNumber(r?.[f.close]) };
+    if (!Number.isFinite(v.high) || !Number.isFinite(v.low)) return;
+    // The first broken rule of the row (comparisons with a missing open or close are false)
+    const rule = CANDLE_RULES.find(([a, op, b]) => (op === "<" ? v[a] < v[b] : v[a] > v[b]));
+    if (!rule) return;
+    n++;
+    const [a, op, b] = rule;
+    if (shown.length < 3) shown.push(t(`row ${i + 1}: ${a} ${v[a]} ${op} ${b} ${v[b]}`, `${i + 1}행: ${ko[a]} ${v[a]} ${op} ${ko[b]} ${v[b]}`));
+  });
+  const list = listText(shown, n, t);
+  if (n) warn("encoding.high", "candle_range", t(`${plural(n, "row has", "rows have")} high below low, or open or close outside high and low, so high and low are drawn stretched over open and close (${list})`, `고가가 저가보다 낮거나 시가·종가가 고가와 저가 밖인 행 ${n}개는 고가와 저가를 시가·종가까지 늘려 그려요(${list})`));
+}
+
+/** Radar: an area needs 3 axes or more. With 1 or 2 it is a line or a point, and a bar chart compares the values better. Axes are counted as the chart reads them (a blank cell is an axis too) */
+function checkRadar(enc: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report) {
+  if (!rows?.length) return;
+  const af = fieldOf(enc, "axis");
+  const n = new Set(rows.map((r) => String(r?.[af] ?? ""))).size;
+  if (n < 3) warn("encoding.axis", "radar_few_axes", t(`A radar needs 3 or more axes to draw an area, and the data has ${n}. A bar chart compares ${n === 1 ? "one value" : "two values"} more clearly`, `레이더는 축이 3개 이상이어야 면이 생겨요. 데이터의 축은 ${n}개라 bar가 더 잘 비교돼요`));
+}
+
+/** Funnel: each step is usually a part of the one before. A larger step gets a rate above 100% (as the chart reads it: values below 0 count as 0), which often means rows out of order */
+function checkFunnel(enc: Record<string, unknown>, rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report) {
+  if (!rows || rows.length < 2) return;
+  const lf = fieldOf(enc, "label");
+  const vf = fieldOf(enc, "value");
+  const shown: string[] = [];
+  let n = 0;
+  let prev = NaN;
+  for (const r of rows) {
+    const v = Math.max(0, toNumber(r?.[vf]) || 0);
+    if (prev > 0 && v > prev) {
+      n++;
+      if (shown.length < 3) shown.push(`${cellText(r?.[lf])} ${Math.round((v / prev) * 100)}%`);
+    }
+    prev = v;
+  }
+  const list = listText(shown, n, t);
+  if (n) warn("encoding.value", "funnel_growth", t(`${plural(n, "step is", "steps are")} larger than the step before, so the rate is above 100% (${list}). Funnel steps usually shrink: check the order of the rows`, `앞 단계보다 큰 단계가 ${n}개라 전환율이 100%를 넘어요(${list}). 퍼널은 단계마다 줄어드는 게 보통이에요. 행 순서를 확인해 주세요`));
+}
+
+/** Gauge: the first row's value and target outside options.min to options.max (unset, the registry defaults 0 and 100) are drawn at the nearer end, so the gauge reads full or empty */
+function checkGauge(enc: Record<string, unknown>, o: Record<string, unknown>, defs: readonly OptionDef[], rows: Record<string, unknown>[] | null, t: (en: string, ko: string) => string, warn: Report) {
+  const row = rows?.[0];
+  if (!row) return;
+  const [min, max] = ["min", "max"].map((k) => (typeof o[k] === "number" ? o[k] : defs.find((d) => d.name === k)?.default) as number);
+  for (const k of ["value", "target"]) {
+    const v = toNumber(row[fieldOf(enc, k)]);
+    if (!Number.isFinite(v) || (v >= min && v <= max)) continue;
+    const above = v > max;
+    const [bound, limit] = above ? ["max", max] : ["min", min];
+    warn(`encoding.${k}`, "gauge_out_of_range", t(`${k} ${v} is ${above ? "above" : "below"} ${bound} ${limit}, so it is drawn at the ${above ? "end" : "start"} of the gauge. Change options.${bound} to fit it`, `${k} 값(${v})이 ${bound} ${limit}보다 ${above ? "커서 게이지 끝" : "작아서 게이지 처음"}에 그려요. 범위 안에 넣으려면 options.${bound} 값을 바꿔 주세요`));
+  }
+}
+
+/** Number channels that are not the measured values the format applies to (positions, sizes, coordinates, ranks, bin edges, counts) */
+const NOT_MEASURES = new Set(["x", "size", "volume", "lat", "lon", "rank", "x0", "x1", "count"]);
+
+/**
+ * format "percent" shows a value as it is (42 → 42%). When every measured value is between -1 and 1 (not all 0), they are probably ratios (0.43 = 43%),
+ * which format "ratio" shows. Fields default to the channel name, as the charts read them. For large tables, only the first 100,000 rows are checked
+ */
+function checkPercent(channels: { name: string; type?: string }[], enc: Record<string, unknown>, o: Record<string, unknown>, rows: Record<string, unknown>[] | null, fields: string[], t: (en: string, ko: string) => string, warn: Report) {
+  if (o.format !== "percent" || !rows?.length) return;
+  const cols = channels.filter((c) => c.type === "number" && !NOT_MEASURES.has(c.name)).flatMap((c) => (enc[c.name] === undefined ? (fields.includes(c.name) ? [c.name] : []) : fieldList(enc[c.name]).filter((f): f is string => typeof f === "string")));
+  let ex = 0;
+  for (let i = 0; i < Math.min(rows.length, 100_000); i++)
+    for (const f of cols) {
+      const v = toNumber(rows[i]?.[f]);
+      if (!Number.isFinite(v)) continue;
+      if (Math.abs(v) > 1) return;
+      if (!ex) ex = v;
+    }
+  if (ex) warn("options.format", "percent_looks_like_ratio", t(`format "percent" shows a value as it is (42 → 42%), and every value of ${cols.join(", ")} is between -1 and 1, so ${ex} reads as ${ex}%. If they are ratios (${ex} = ${r2(ex * 100)}%), use format "ratio"`, `format "percent"는 값을 그대로 보여 줘요(42 → 42%). ${cols.join(", ")} 값이 모두 -1~1 사이라 그대로 두면 ${ex}%로 읽혀요. 비율(${ex} = ${r2(ex * 100)}%)이면 format을 "ratio"로 써 주세요`));
+}
+
+/**
  * Horizon checks: options.bands above 3 or not a whole number (the shared check reports below 1), and the series count
  * (over HORIZON_MAX_SERIES only the first are drawn; 7 or fewer read faster as a line chart). Series are counted as the chart reads them
  */
@@ -1225,12 +1370,17 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
   }
   const spec = input as Partial<ChartSpec> & Record<string, unknown>;
   for (const k of Object.keys(spec)) {
-    if (!["$schema", "type", "data", "encoding", "options", "card", "theme", "facet"].includes(k)) warn(k, "unknown_key", t(`Unknown key "${k}" is ignored`, `"${k}" 키는 알 수 없어서 무시해요`));
+    if (["$schema", "type", "data", "encoding", "options", "card", "theme", "look", "facet"].includes(k)) continue;
+    // Habits from other libraries: card text at the top level, and Vega-Lite's mark in place of type
+    const hint = CARD_KEYS.includes(k) ? t(`. Put it in card: { ${k}: … }`, `. card: { ${k}: … } 안에 넣어 주세요`) : k === "mark" ? t('. The chart is set by type, such as type: "bar"', '. 차트는 type: "bar"처럼 type으로 정해요') : "";
+    warn(k, "unknown_key", t(`Unknown key "${k}" is ignored${hint}`, `"${k}" 키는 알 수 없어서 무시해요${hint}`));
   }
 
   const types = CHARTS.map((c) => c.type).join(", ");
   if (typeof spec.type !== "string" || !spec.type) {
-    err("type", "missing_type", t(`type is required. Possible values: ${types}`, `type이 필요해요. 가능한 값: ${types}`));
+    const vl = vegaLiteHint(spec);
+    const tip = vl ? ` ${t(...vl)}.` : "";
+    err("type", "missing_type", t(`type is required.${tip} Possible values: ${types}`, `type이 필요해요.${tip} 가능한 값: ${types}`));
     return { valid: false, errors, warnings };
   }
   let def = getChartDef(spec.type);
@@ -1288,7 +1438,13 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
   for (const k of Object.keys(enc)) {
     if (!names.includes(k) && !(hexBin && def.type === "scatter" && k === "size")) {
       const near = closest(k, names);
-      warn(`encoding.${k}`, "unknown_channel", t(`${chartName} has no channel "${k}".${near ? ` Did you mean "${near}"?` : ""} Available channels: ${names.join(", ")}`, `${chartName}에는 "${k}" 채널이 없어요.${near ? ` "${near}"인가요?` : ""} 가능한 채널: ${names.join(", ")}`));
+      // A color channel is how other libraries split series, so it gets how this library colors instead of a near name
+      const hint = COLOR_WORD.test(k)
+        ? `${names.includes("series") ? t(" Put the field that splits the data in series.", " 데이터를 나누는 필드는 series에 넣어요.") : ""} ${t(...COLOR_HINT)}.`
+        : near
+          ? t(` Did you mean "${near}"?`, ` "${near}"인가요?`)
+          : "";
+      warn(`encoding.${k}`, "unknown_channel", t(`${chartName} has no channel "${k}".${hint} Available channels: ${names.join(", ")}`, `${chartName}에는 "${k}" 채널이 없어요.${hint} 가능한 채널: ${names.join(", ")}`));
     }
   }
   // The histogram needs different channels depending on row shape: value for raw rows; x0, x1, count for pre-binned rows
@@ -1310,7 +1466,9 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
     if (Array.isArray(v) && !c.multi) err(`encoding.${c.name}`, "not_multi", t(`encoding.${c.name} takes a single field`, `encoding.${c.name}에는 필드 하나만 넣어요`));
     for (const f of list) {
       if (typeof f !== "string" || !f) {
-        err(`encoding.${c.name}`, "bad_field", t(`encoding.${c.name} must be a field name (string)`, `encoding.${c.name} 값은 필드 이름(문자열)이어야 해요`));
+        // Vega-Lite writes a channel as { field: "month" }; here it is the name itself
+        const inner = vegaField(f);
+        err(`encoding.${c.name}`, "bad_field", t(`encoding.${c.name} must be a field name (string)${inner ? `: write "${inner}", not { field: "${inner}" }` : ""}`, `encoding.${c.name} 값은 필드 이름(문자열)이어야 해요${inner ? `. { field: "${inner}" } 대신 "${inner}"로 써 주세요` : ""}`));
         continue;
       }
       if (!rows || !rows.length) continue;
@@ -1354,12 +1512,20 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
     }
   }
 
+  // The names that say what they are themselves, the ones "auto" goes by (an estimate for hatch, a plan for hollow): categories or slices, then series (an area chart hatches series only)
+  const namesThat = (says: (name: string) => boolean): string[] => {
+    const column = (f: unknown) => (typeof f === "string" ? (rows ?? []).slice(0, 2000).map((r) => (r && typeof r === "object" ? (r as Record<string, unknown>)[f] : undefined)) : []);
+    const named = [...(def.type === "area" ? [] : column(enc.x ?? enc.label)), ...column(enc.series), ...Object.values(enc).flatMap((v) => (Array.isArray(v) ? v : []))];
+    return [...new Set(named.filter((x): x is string => typeof x === "string" && says(x)))];
+  };
   // options
   const options = spec.options;
   if (options !== undefined && (typeof options !== "object" || options === null || Array.isArray(options))) err("options", "bad_options", t("options must be an object", "options는 객체여야 해요"));
   else if (options) {
     const defs = [...def.options, ...COMMON_OPTIONS];
     const optNames = defs.map((o) => o.name);
+    // Option names from other libraries: stacking is layout "stacked" (bar) or stack "stacked" (area), and colors come from the theme
+    const stackOpt = def.options.find((o) => (o.name === "layout" || o.name === "stack") && o.enum?.includes("stacked"));
     for (const [k, v] of Object.entries(options)) {
       const o = defs.find((d) => d.name === k);
       if (!o && k === "yScale" && (def.type === "area" || def.type === "bar")) {
@@ -1368,7 +1534,8 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
       }
       if (!o) {
         const near = closest(k, optNames);
-        warn(`options.${k}`, "unknown_option", t(`${chartName} has no option "${k}"${near ? `. Did you mean "${near}"?` : ""}`, `${chartName}에는 "${k}" 옵션이 없어요${near ? `. "${near}"인가요?` : ""}`));
+        const hint = /^stack(ed|ing)?$/i.test(k) && stackOpt ? t(`. To stack, set ${stackOpt.name}: "stacked"`, `. 쌓으려면 ${stackOpt.name}: "stacked"로 써요`) : COLOR_WORD.test(k) ? `. ${t(...COLOR_HINT)}` : near ? t(`. Did you mean "${near}"?`, `. "${near}"인가요?`) : "";
+        warn(`options.${k}`, "unknown_option", t(`${chartName} has no option "${k}"${hint}`, `${chartName}에는 "${k}" 옵션이 없어요${hint}`));
         continue;
       }
       const vt = typeOf(v);
@@ -1447,20 +1614,69 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
       const seen = seriesColumn || rows.slice(0, 2000).some((r) => r && typeof r === "object" && Object.values(r).some((x) => String(x) === h));
       if (!seen) warn("options.highlight", "highlight_not_found", t(`Could not find "${h}" to highlight among the data values`, `강조할 "${h}" 값을 데이터에서 찾지 못했어요`));
     }
+    // Hatch and hollow names are found the same way: a data value (a category or a series) or a column name of a wide table. A name that matches nothing draws nothing
+    for (const k of ["hatch", "hollow"]) {
+      const list = options[k];
+      if (!(rows && rows.length && Array.isArray(list) && def.options.some((o) => o.name === k))) continue;
+      const hollow = k === "hollow";
+      // An area chart hatches series only, so there the name must be in the series column
+      const only = def.type === "area" ? [enc.series] : null;
+      const cells = (r: unknown): unknown[] => (r && typeof r === "object" ? (only ? only.map((f) => (r as Record<string, unknown>)[f as string]) : Object.values(r)) : []);
+      const inRow = (r: unknown, h: string) => cells(r).some((x) => String(x) === h);
+      // "forecast" needs a forecast annotation to name a range. In hollow "last" and "forecast" are only names
+      const fore = Array.isArray(options.annotations) && options.annotations.some((a) => (a as { type?: unknown } | null)?.type === "forecast");
+      const missing = list.filter((h): h is string => typeof h === "string" && h !== HATCH_AUTO && (hollow || (h !== HATCH_LAST && !(fore && h === HATCH_FORECAST))) && !Object.values(enc).some((v) => Array.isArray(v) && v.includes(h)) && !rows.slice(0, 2000).some((r) => inRow(r, h)));
+      if (missing.length)
+        warn(
+          `options.${k}`,
+          `${k}_not_found`,
+          hollow ? t(`Could not find ${quoted(missing, t)} to draw hollow among the data values`, `빈 막대로 그릴 ${quoted(missing, t)} 값을 데이터에서 찾지 못했어요`) : t(`Could not find ${quoted(missing, t)} to hatch among the ${only ? "series" : "data values"}`, `빗금으로 그릴 ${quoted(missing, t)} ${only ? "계열" : "값"}을 데이터에서 찾지 못했어요`),
+        );
+      // "auto" with nothing to choose from: for hollow no name that is a plan, for hatch no forecast annotation and no name that marks an estimate
+      if (hollow && list.includes(HATCH_AUTO) && !namesThat(saysPlanned).length)
+        warn("options.hollow", "hollow_not_found", t('"auto" found nothing to draw hollow: no name that is a plan, a target or a budget ("Plan", "2026 plan", "Q4 target")', '"auto"로 빈 막대를 그릴 곳을 찾지 못했어요. 계획, 목표, 예산을 뜻하는 이름("Plan", "2026 plan", "4분기 목표")이 없어요'));
+      if (!hollow && list.includes(HATCH_AUTO) && !fore && !namesThat(saysNotFinal).length)
+        warn("options.hatch", "hatch_not_found", t('"auto" found nothing to hatch: no forecast annotation, and no name that marks an estimate ("2025E", "Q4 (est.)", "Forecast")', '"auto"로 빗금을 그릴 곳을 찾지 못했어요. 예측 주석이 없고, 예상치임을 알리는 이름("2025E", "4분기(예상)", "Forecast")도 없어요'));
+    }
   }
 
   if (def.type === "skyline")
     skylineIssues(rows, enc, options, fields, (isError, path, code, [en, ko]) => (isError ? err : warn)(path, code, t(en, ko)));
 
   const optsObj = options && typeof options === "object" && !Array.isArray(options) ? (options as Record<string, unknown>) : {};
+  // No hatch option on a chart that takes one, and names that say they are estimates: the stripes are worth a hint. hatch: [] says no and ends it
+  if (rows && rows.length && optsObj.hatch === undefined && def.options.some((o) => o.name === "hatch")) {
+    const found = namesThat(saysNotFinal);
+    const many = found.length > 1;
+    if (found.length)
+      warn("options.hatch", "hatch_suggested", t(`${quoted(found, t)} ${many ? "look like estimates" : "looks like an estimate"}. hatch: ["auto"] sets ${many ? "them" : "it"} apart with stripes (hatch: [] keeps ${many ? "them" : "it"} plain and ends this hint)`, `${quoted(found, t)} 이름이 예상치로 보여요. hatch: ["auto"]를 넣으면 빗금으로 구분해요(그대로 두려면 hatch: [])`));
+  }
+  // A legend line for the stripes or the hollow marks needs them, and a card whose legend is not written out by hand
+  for (const [label, k, what, ko] of [
+    ["hatchLabel", "hatch", "stripes", "빗금"],
+    ["hollowLabel", "hollow", "hollow marks", "빈 막대"],
+  ])
+    if (typeof optsObj[label] === "string" && def.options.some((o) => o.name === label) && !(Array.isArray(optsObj[k]) && (optsObj[k] as unknown[]).length && spec.card && !Array.isArray(spec.card.legend)))
+      warn(`options.${label}`, `${k}_label_unused`, t(`${label} adds a line for the ${what} to the card legend, so it needs a ${k} option and card (a card.legend written as a list is used as written)`, `${label}은 카드 범례에 ${ko} 뜻을 한 줄 넣어서 ${k} 옵션과 card가 있어야 해요(목록으로 적은 card.legend는 적은 그대로 써요)`));
   const facetBy = spec.facet === undefined ? undefined : checkFacet(spec.facet, def.type, optsObj, rows, fields, t, err, warn);
   if (def.type === "line" || def.type === "area") checkBand(def.type, enc, optsObj, rows, t, err, warn);
+  if (def.type === "bar") checkErrorBars(enc, optsObj, rows, t, warn);
   // The charts that sum rows with the same x are the ones with an aggregate option
   // The bar race sums rows with the same frame and item (label), the KPI table rows with the same period and row name (label)
   if (def.type === "barRace") checkDuplicates({ x: fieldOf(enc, "frame"), series: fieldOf(enc, "label") }, optsObj, rows, t, warn, undefined, "encoding.frame");
   else if (def.type === "sparkTable") checkDuplicates({ x: fieldOf(enc, "x"), series: fieldOf(enc, "label") }, optsObj, rows, t, warn);
   else if (def.options.some((o) => o.name === "aggregate")) checkDuplicates(enc, optsObj, rows, t, warn, facetBy);
   if (def.type === "pie" || def.type === "donut") checkSlices(enc, optsObj, rows, t, warn);
+  // The donut draws a full ring (360) or a half ring (180). The registry range lets 180 to 360 through, so the values between are named here
+  const sweep = optsObj.sweep;
+  if (def.type === "donut" && typeof sweep === "number" && sweep > 180 && sweep < 360)
+    warn("options.sweep", "bad_sweep", t(`options.sweep is 360 (a full ring) or 180 (a half ring), so ${sweep} is drawn as 360`, `options.sweep 값은 360(원)이나 180(반원)이에요. 다른 값(지금 ${sweep})은 360으로 그려요`));
+  if (def.type === "treemap" || def.type === "sunburst") checkTreeValues(enc, rows, t, warn);
+  if (def.type === "candlestick") checkCandles(enc, rows, t, warn);
+  if (def.type === "radar") checkRadar(enc, rows, t, warn);
+  if (def.type === "funnel") checkFunnel(enc, rows, t, warn);
+  if (def.type === "gauge") checkGauge(enc, optsObj, def.options, rows, t, warn);
+  checkPercent(def.encoding, enc, optsObj, rows, fields, t, warn);
   if (def.type === "slope") checkSlope(enc, optsObj, rows, t, warn);
   // The charts that read dates are the ones with a dayFirst option
   if (def.options.some((o) => o.name === "dayFirst")) checkDates(def.type, enc, optsObj, rows, t, warn);
@@ -1469,7 +1685,10 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
   if (def.type === "barRace") checkBarRace(rows, enc, optsObj, warn, t);
   if (def.type === "network") checkNetwork(rows, enc, optsObj, warn, t);
   if (def.type === "sparkTable") checkSparkTable(rows, enc, optsObj, warn, t);
-  if (def.type === "sankey") checkSankeyDimensions(rows, enc, err, warn, t);
+  if (def.type === "sankey") {
+    checkSankeyDimensions(rows, enc, err, warn, t);
+    checkSankeyLoops(rows, enc, warn, t);
+  }
   if (def.type === "timeline") checkTimeline(rows, enc, optsObj, err, warn, t);
   if (def.type === "tree") checkTree(rows, enc, optsObj, warn, t);
   if (def.type === "choropleth") checkChoropleth(rows, enc, optsObj, err, warn, t);
@@ -1485,20 +1704,56 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
   }
   if (def.options.some((o) => o.name === "yScale")) checkLogScale(enc, optsObj, rows, t, warn);
 
+  // The legend line a hatch of "auto" writes itself when no hatchLabel is given: for a forecast range, or bar categories whose names say they are estimates (legendKey in Chart.tsx)
+  // Whether "auto" writes a legend line of its own, and which option does: hatch (a forecast range or estimate categories) or hollow (plan categories)
+  const autoFor = (k: string, label: string) => Array.isArray(optsObj[k]) && (optsObj[k] as unknown[]).includes(HATCH_AUTO) && typeof optsObj[label] !== "string";
+  const catSays = (says: (name: string) => boolean) => def.type === "bar" && typeof enc.x === "string" && (rows ?? []).slice(0, 2000).some((r) => !!r && typeof r === "object" && says(String((r as Record<string, unknown>)[enc.x as string])));
+  const autoKeyLine = () =>
+    (def.type === "bar" || def.type === "area") &&
+    autoFor("hatch", "hatchLabel") &&
+    ((Array.isArray(optsObj.annotations) && optsObj.annotations.some((a) => (a as { type?: unknown } | null)?.type === "forecast")) || catSays(saysNotFinal))
+      ? 'hatch "auto"'
+      : autoFor("hollow", "hollowLabel") && catSays(saysPlanned)
+        ? 'hollow "auto"'
+        : "";
+  // overlap needs grouped bars with one plan series (hollow, or without it a series named as a plan) and another series to pair it with: say why it draws nothing
+  if (def.type === "bar" && typeof optsObj.overlap === "string" && rows && rows.length) {
+    const named = Array.isArray(optsObj.hollow) ? optsObj.hollow.map(String) : [HATCH_AUTO];
+    const series = Array.isArray(enc.y) ? enc.y.map(String) : typeof enc.series === "string" ? [...new Set(rows.slice(0, 2000).map((r) => String(r && typeof r === "object" ? (r as Record<string, unknown>)[enc.series as string] : "")))] : [];
+    const plans = series.filter((s) => named.includes(s) || (named.includes(HATCH_AUTO) && saysPlanned(s) && !catSays(saysPlanned)));
+    const why =
+      (optsObj.layout ?? "grouped") !== "grouped"
+        ? ["it works on grouped bars", "묶은 막대에서만 겹쳐요"]
+        : series.length < 2
+          ? ["it needs a plan series and an actual series", "계획 계열과 실적 계열이 있어야 해요"]
+          : plans.length !== 1
+            ? ['it needs one plan series: name it in hollow (["Plan"]) or call the series Plan, Target or Budget', '계획 계열이 하나 있어야 해요. hollow에 이름을 적거나(["Plan"]) 계열 이름을 Plan, Target, Budget으로 지어 주세요']
+            : null;
+    if (why) warn("options.overlap", "overlap_unused", t(`overlap draws nothing here: ${why[0]}`, `overlap이 그려지지 않아요. ${why[1]}`));
+  }
+
   // card
   if (spec.card !== undefined) {
     if (!spec.card || typeof spec.card !== "object" || Array.isArray(spec.card)) err("card", "bad_card", t("card must be an object", "card는 객체여야 해요"));
     else {
-      const allowed = ["number", "title", "subtitle", "takeaway", "level", "legend", "sample", "replay", "source", "note", "accent", "download"];
       for (const [k, v] of Object.entries(spec.card)) {
-        if (!allowed.includes(k)) warn(`card.${k}`, "unknown_card_key", t(`card has no key "${k}"`, `card에는 "${k}" 키가 없어요`));
+        if (!CARD_KEYS.includes(k)) warn(`card.${k}`, "unknown_card_key", t(`card has no key "${k}"`, `card에는 "${k}" 키가 없어요`));
         else if (["number", "title", "subtitle", "takeaway", "level", "source", "note", "accent"].includes(k) && typeof v !== "string") err(`card.${k}`, "bad_card_value", t(`card.${k} must be a string`, `card.${k} 값은 문자열이어야 해요`));
         else if (k === "download" && typeof v !== "boolean" && !(Array.isArray(v) && v.length && v.every((f) => f === "csv" || f === "svg" || f === "png")))
           err("card.download", "bad_card_value", t('card.download must be true or an array of "csv", "svg", "png"', 'card.download 값은 true 또는 "csv", "svg", "png" 배열이어야 해요'));
+        else if (k === "legendPosition" && v !== "below" && v !== "beside") err("card.legendPosition", "bad_card_value", t('card.legendPosition must be "below" or "beside"', 'card.legendPosition 값은 "below" 또는 "beside"여야 해요'));
         else if (k === "legend" && v !== "auto" && v !== "toggle" && !Array.isArray(v)) err("card.legend", "bad_legend", t('card.legend must be "auto", "toggle" or an array of [{ label, color }]', 'card.legend는 "auto", "toggle" 또는 [{ label, color }] 배열이어야 해요'));
-        // A toggleable legend works only in charts that can hide series (hidden). With lines over bars, the lines cannot be hidden, so a plain legend is drawn
-        else if (k === "legend" && v === "toggle" && !legendToggles(def.type, enc, optsObj))
-          warn("card.legend", "legend_toggle_ignored", t('card.legend "toggle" works on line, area, bar, scatter and timeline, so this chart draws a plain legend', 'card.legend "toggle"은 line, area, bar, scatter, timeline에서만 켜고 꺼요. 이 차트는 보통 범례로 그려요'));
+        // A toggleable legend works only in charts that can hide series (hidden). With lines over bars, or a legend line that is not a series, a plain legend is drawn
+        else if (k === "legend" && v === "toggle" && (!legendToggles(def.type, enc, optsObj) || autoKeyLine())) {
+          const why = optsObj.hatchLabel ? "hatchLabel" : optsObj.hollowLabel ? "hollowLabel" : autoKeyLine();
+          warn(
+            "card.legend",
+            "legend_toggle_ignored",
+            why && TOGGLES.includes(def.type)
+              ? t(`With ${why} the legend has a line that is not a series, so card.legend "toggle" draws a plain legend`, `${why}${why.endsWith('"') ? "가" : "이"} 있으면 범례에 계열이 아닌 줄이 들어가서 card.legend "toggle"도 보통 범례로 그려요`)
+              : t('card.legend "toggle" works on line, area, bar, scatter and timeline, so this chart draws a plain legend', 'card.legend "toggle"은 line, area, bar, scatter, timeline에서만 켜고 꺼요. 이 차트는 보통 범례로 그려요'),
+          );
+        }
         else if (k === "legend" && Array.isArray(v))
           v.forEach((it, i) => {
             const c = it && typeof it === "object" ? (it as { color?: unknown }).color : undefined;
@@ -1517,13 +1772,33 @@ export function validateSpec(input: unknown, opts: { rows?: Record<string, unkno
     }
   } else if (spec.theme !== undefined && spec.theme !== "dark" && spec.theme !== "light") err("theme", "bad_theme", t('theme must be "dark" | "light" or a token object', 'theme은 "dark" | "light" 또는 토큰 객체여야 해요'));
 
+  // look: the same object lookTheme takes. Its accent must be an opaque colour lookTheme can read (and safe in an SVG attribute)
+  if (spec.look !== undefined) {
+    const look = spec.look as unknown as Record<string, unknown>;
+    if (!look || typeof look !== "object" || Array.isArray(look)) err("look", "bad_look", t('look must be an object such as { "mood": "print", "step": 2, "place": "report" }', 'look은 { "mood": "print", "step": 2, "place": "report" } 같은 객체여야 해요'));
+    else {
+      for (const [k, values] of Object.entries(LOOK_VALUES) as [string, readonly unknown[]][]) {
+        if (look[k] !== undefined && !values.includes(look[k])) err(`look.${k}`, "bad_look", t(`look.${k} must be one of ${values.join(", ")}`, `look.${k} 값은 ${values.join(", ")} 중 하나여야 해요`));
+      }
+      const a = look.accent;
+      if (a !== undefined && (typeof a !== "string" || !isSafeStyleValue(a) || (parseColor(a)?.[3] ?? 0) < 1))
+        err("look.accent", "bad_look", t('look.accent must be an opaque colour such as "#E4572E" or "rgb(228, 87, 46)"', 'look.accent 값은 "#E4572E", "rgb(228, 87, 46)" 같은 불투명한 색이어야 해요'));
+      for (const k of Object.keys(look)) if (k !== "accent" && !Object.hasOwn(LOOK_VALUES, k)) warn(`look.${k}`, "unknown_key", t(`Unknown key "look.${k}" is ignored. look takes mood, step, place, accent, palette and surface`, `"look.${k}" 키는 알 수 없어서 무시해요. look에는 mood, step, place, accent, palette, surface만 써요`));
+    }
+  }
+
   return { valid: errors.length === 0, errors, warnings };
+}
+
+/** One issue as text: the path, then the message. Many messages already start with their path ("options.stack must be …"), so the path is not written twice */
+export function issueText(e: SpecIssue): string {
+  return e.path && e.message.startsWith(e.path) ? e.message : `${e.path || "(spec)"}: ${e.message}`;
 }
 
 /** Errors as human-readable lines */
 export function formatIssues(r: ValidationResult): string {
   const lines: string[] = [];
-  for (const e of r.errors) lines.push(`✗ ${e.path || "(spec)"}: ${e.message}`);
-  for (const w of r.warnings) lines.push(`! ${w.path || "(spec)"}: ${w.message}`);
+  for (const e of r.errors) lines.push(`✗ ${issueText(e)}`);
+  for (const w of r.warnings) lines.push(`! ${issueText(w)}`);
   return lines.join("\n");
 }

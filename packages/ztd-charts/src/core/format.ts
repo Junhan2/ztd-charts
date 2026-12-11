@@ -118,24 +118,40 @@ export function makeFormatter(spec: FormatSpec | undefined, locale = DEFAULT_LOC
   }
 }
 
-/** A tick formatter that can also print the same format with more decimals, for tick labels that collide ("10.2%" instead of "10%") */
-export type TickFormatter = ValueFormatter & { withDigits?: (digits: number) => ValueFormatter };
+/**
+ * A tick formatter that can also print the same format with more decimals, for tick labels that collide ("10.2%" instead of "10%").
+ * whole and full are set when ticks shorten the format (currency): tickLabels uses whole when every tick is whole ("$0 | $200", "$0 | $5M") and full otherwise,
+ * and charts use full for values shown outside the axis (tooltips, descriptions)
+ */
+export type TickFormatter = ValueFormatter & { withDigits?: (digits: number) => ValueFormatter; whole?: ValueFormatter; full?: ValueFormatter };
 
 /**
  * The same format with up to d decimals: Intl options with prefix and suffix, currency, percent and ratio (trailing zeros drop). Others fall back to full numbers,
- * and so do Intl options with roundingIncrement (Intl throws unless its minimum and maximum decimals are equal)
+ * and so do Intl options with roundingIncrement (Intl throws unless its minimum and maximum decimals are equal). d = 0 (whole ticks) also lowers the minimum, so a currency prints no cents
  */
 function withDigits(spec: FormatSpec, locale: string): TickFormatter["withDigits"] {
   const o = spec === "currency" ? currencyOptions(locale) : spec;
-  if (o && typeof o === "object") return o.roundingIncrement ? undefined : (d) => makeFormatter({ ...o, maximumFractionDigits: Math.max(d, o.minimumFractionDigits ?? 0) }, locale);
+  if (o && typeof o === "object") return o.roundingIncrement ? undefined : (d) => makeFormatter({ ...o, ...(d ? {} : { minimumFractionDigits: 0 }), maximumFractionDigits: Math.max(d, o.minimumFractionDigits ?? 0) }, locale);
   const m = spec === "ratio" ? 100 : spec === "percent" ? 1 : 0;
   return m ? (d) => (v) => formatPercent(v * m, { locale, maximumFractionDigits: d }) : undefined;
 }
 
-/** For axis ticks: large numbers in compact form */
+/**
+ * For axis ticks: large numbers in compact form. Currency ticks (the name or Intl options with style "currency") go compact from 1e5 like plain numbers ($5M),
+ * and a set of whole ticks drops the cents ($200) through tickLabels; the format as given stays on full
+ */
 export function makeTickFormatter(spec: FormatSpec | undefined, locale = DEFAULT_LOCALE, maxAbs = 0): TickFormatter {
   if (typeof spec === "function") return spec;
-  if (spec !== undefined) return Object.assign(makeFormatter(spec, locale), { withDigits: withDigits(spec, locale) });
+  if (spec !== undefined) {
+    const full = makeFormatter(spec, locale);
+    const o = spec === "currency" ? currencyOptions(locale) : spec;
+    if (!o || typeof o !== "object" || o.style !== "currency") return Object.assign(full, { withDigits: withDigits(spec, locale) });
+    // Ticks pick their own decimals. The minimum is set too, since engines before Intl.NumberFormat v3 throw on a maximum below the currency's default minimum (2 for USD)
+    const pick = (digits: Intl.NumberFormatOptions) => makeFormatter({ ...o, roundingIncrement: undefined, minimumFractionDigits: 0, ...digits }, locale);
+    const compact = maxAbs >= 1e5 ? pick({ notation: "compact", maximumFractionDigits: 1 }) : null;
+    // One tick on its own keeps the cents below 1e5: a chart that formats ticks one by one cannot tell whether the others are whole ("$0 | $0.01" would mix)
+    return Object.assign(compact ?? ((v: number) => full(v)), { withDigits: withDigits(spec, locale), whole: compact ?? pick({ maximumFractionDigits: 0 }), full });
+  }
   // Compact notation has one decimal place, so ticks below 0.05 become "0". Such values get two significant digits (log axis)
   if (maxAbs >= 1e5) return (v) => (isTiny(v) ? formatTiny(v, locale) : formatCompact(v, { locale }));
   return (v) => formatNumber(v, { locale });
@@ -173,6 +189,12 @@ export function isoDay(t: number): string {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+/** Whether a timestamp (ms) is local midnight. A date with no time of day ("2025-01-01") reads as local midnight, so data where every value is midnight holds dates only */
+export const isMidnight = (t: number): boolean => {
+  const d = new Date(t);
+  return d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0;
+};
 
 /** [year, month, day, kind] of a date text. Kind 1 day, 2 month, 3 quarter. null when the text is not a date */
 export type DateParts = [number, number, number, 1 | 2 | 3];

@@ -475,6 +475,7 @@ export function BarRace<T = Row>(props: BarRaceProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface="x"
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={desc}

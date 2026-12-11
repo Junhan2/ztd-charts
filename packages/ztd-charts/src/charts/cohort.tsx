@@ -59,6 +59,8 @@ export interface CohortChartProps<T = Row> extends BaseChartProps<T> {
   average?: boolean;
   /** Number of color steps (2~12). Default 5 */
   colorSteps?: number;
+  /** "heat" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). Default "accent" (the accent colour at different strengths) */
+  colorScale?: "accent" | "heat";
   /** Values inside cells. "auto" shows them only when every cell has room. Default "auto" */
   showValues?: boolean | "auto";
   /** Color legend on top. Default true */
@@ -162,7 +164,7 @@ export function CohortChart<T = Row>(props: CohortChartProps<T>) {
   const w = Math.max(0.5, cw - gap);
   const h = Math.max(0.5, rowH - gap);
   // Colors: from the lowest share to the 95th percentile of the cells outside the base column, in colorSteps steps
-  const scale = useMemo(() => colorScaleOf(undefined, undefined, props.colorSteps ?? 5), [props.colorSteps]);
+  const scale = useMemo(() => colorScaleOf(undefined, undefined, props.colorSteps ?? 5, props.colorScale), [props.colorSteps, props.colorScale]);
 
   // Items in reading order: the average row first, then each cohort row. at finds an item by row and column
   const { spots, at } = useMemo(() => {
@@ -256,7 +258,7 @@ export function CohortChart<T = Row>(props: CohortChartProps<T>) {
     const ax = cx + gap / 2;
     const ay = ry + gap / 2;
     const who = peopleOf(act, msg, fmt);
-    tip = { x: ax + w / 2, y: ay, title: events[k0!].label, rows: [{ label: msg.retained, value: pct(act.rate * 100), color: p.paint("accent") }, ...(who ? [{ label: msg.people, value: who, strong: false }] : [])] };
+    tip = { x: ax + w / 2, y: ay, title: events[k0!].label, rows: [{ label: msg.retained, value: pct(act.rate * 100), color: scale.heat ? looks.cells[k0!].fill : p.paint("accent") }, ...(who ? [{ label: msg.people, value: who, strong: false }] : [])] };
     ring = roundRectPath(ax - 1, ay - 1, w + 2, h + 2, rad + 1);
     // The active row and column stay; the rest of the grid (from the top row down) is shaded with the card color, the same as 0.55 opacity
     const rect = (xa: number, ya: number, xb: number, yb: number) => (xb - xa > 0.01 && yb - ya > 0.01 ? `M${r2(xa)},${r2(ya)}H${r2(xb)}V${r2(yb)}H${r2(xa)}Z` : "");
@@ -290,6 +292,7 @@ export function CohortChart<T = Row>(props: CohortChartProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface={false}
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={desc}

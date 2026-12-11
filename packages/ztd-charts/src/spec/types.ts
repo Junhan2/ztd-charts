@@ -1,4 +1,5 @@
 import type { ChartLang } from "../core/i18n";
+import type { Look } from "../theme/look";
 
 /** A chart spec written in JSON. Serializable, with no functions */
 export interface ChartSpec {
@@ -15,6 +16,8 @@ export interface ChartSpec {
   card?: SpecCard;
   /** "dark" | "light" or a token object */
   theme?: string | Record<string, unknown>;
+  /** A mood, step, place and brand colour, applied over theme (see lookTheme). Example: { "mood": "print", "step": 2, "place": "report" } */
+  look?: Look;
   /** Small multiples: draws the same chart once per by value, one cell each (line, area, bar, scatter) */
   facet?: SpecFacet;
 }
@@ -23,7 +26,7 @@ export interface ChartSpec {
 export interface SpecFacet {
   /** Field that splits the panels. In order of first appearance, up to 24 */
   by: string;
-  /** Maximum panels per row. When omitted, as many as fit at 140px or more each */
+  /** Maximum panels per row. When omitted, as many as fit at 140px or more each (300px for horizontal bars) */
   columns?: number;
   /** "shared" (default): every panel uses the same value axis (and the same date or numeric x), so heights are comparable. "free": each panel fits its own data and draws every value axis */
   scale?: "shared" | "free";
@@ -43,7 +46,9 @@ export interface SpecCard {
   /** Level badge. "basic" | "intermediate" | "advanced". The old Korean values ("기본" …) are accepted too */
   level?: ChartLevel | "기본" | "중급" | "심화" | string;
   /** "auto" builds the legend from the data. "toggle" lets users press the legend in the browser to turn series on and off (the groups in line, area, bar, scatter, timeline). Same as "auto" in images and static HTML */
-  legend?: "auto" | "toggle" | { label: string; color?: string; shape?: "square" | "line" | "dash" | "circle" }[];
+  legend?: "auto" | "toggle" | { label: string; color?: string; shape?: "square" | "line" | "dash" | "circle"; hatch?: boolean; hollow?: boolean }[];
+  /** Where the legend goes. "below" (default): its own rows under the subtitle, from the left. "beside": right of the subtitle while it fits on that row, right-aligned */
+  legendPosition?: "below" | "beside";
   /** Sample data label */
   sample?: boolean | string;
   /** Replay button. Default true */

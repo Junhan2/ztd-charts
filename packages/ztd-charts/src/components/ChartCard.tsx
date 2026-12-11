@@ -6,7 +6,8 @@ import { SyncContext } from "../core/sync";
 import { langOf, type ChartLang } from "../core/i18n";
 import { levelBadge } from "../spec/labels";
 import type { ChartLevel } from "../spec/types";
-import { legendFill } from "../core/palette";
+import { HATCH_OPACITY } from "../core/hatch";
+import { hollowFace, legendFill, legendHatchInk, legendHollowEdge } from "../core/palette";
 import { useChartLocale, useChartTheme, type Painter } from "../theme/context";
 import type { ChartTheme } from "../theme/tokens";
 import { ReplayContext } from "./replay";
@@ -41,6 +42,9 @@ export const CARD_TEXT: Record<ChartLang, typeof en> = {
   },
 };
 
+/** Gap (px) between the subtitle and a legend placed below it */
+export const HEADER_LEGEND_GAP = 10;
+
 /** Card inset: 20px left and right padding plus a 1px border on each side (ChartCard style below). Subtracted when server HTML draws a chart for hydration at the card's content width. Change it together with padding or border */
 export const CARD_INSET = 42;
 
@@ -50,12 +54,28 @@ const SR_ONLY: CSSProperties = { position: "absolute", width: 1, height: 1, padd
 /** Card text for the locale */
 const useCardText = (locale?: string) => CARD_TEXT[langOf(useChartLocale(locale))];
 
+/**
+ * Legend sizes (px), shared with the server SVG card: mark side, width of a line or dash mark, gap between mark and text, text size, line height, gap between items and between lines.
+ * Marks are 14px so a color is easy to match with the chart, and items sit 18px apart
+ */
+export const LEGEND_MARK = 14;
+export const LEGEND_LINE_MARK = 22;
+export const LEGEND_MARK_GAP = 7;
+export const LEGEND_FONT = 12.5;
+export const LEGEND_LINE = 20;
+export const LEGEND_GAP = 18;
+export const LEGEND_ROW_GAP = 4;
+
 export interface LegendItem {
   label: string;
   /** A CSS color or a token name ("accent", "ink", "neutral", "neutralStrong", "dim" …) */
   color?: string;
   /** Default "square" */
   shape?: "square" | "line" | "dash" | "circle";
+  /** Diagonal stripes on a square or circle mark, for a series the chart hatches */
+  hatch?: boolean;
+  /** A hollow square or circle mark (a faint face with a line along its top), for a series the chart draws hollow */
+  hollow?: boolean;
 }
 
 export interface LegendProps {
@@ -78,7 +98,7 @@ export function Legend(props: LegendProps) {
   const text = useCardText(props.locale);
   // Announce the visible count only after the first press. Left empty on first render so it matches the server render
   const [touched, setTouched] = useState(false);
-  const size = props.size ?? 11.5;
+  const size = props.size ?? LEGEND_FONT;
   const toggle = props.onToggle;
   // Hidden series apply only to a toggleable legend
   const off = new Set(toggle ? props.hidden : undefined);
@@ -86,7 +106,9 @@ export function Legend(props: LegendProps) {
   const list = (
     <ul
       aria-label={text.legend}
-      style={{ display: "flex", flexWrap: "wrap", justifyContent: props.align === "start" ? "flex-start" : "flex-end", gap: "4px 12px", margin: 0, padding: 0, listStyle: "none" }}
+      // Items flow like words, so the rows come out even (text-wrap: balance) and the last row is not left with one item.
+      // Each item carries the gaps as margins (half the row gap above and below, the item gap before it) and the list pulls the outer ones back in
+      style={{ display: "block", textAlign: props.align === "start" ? "start" : "end", textWrap: "balance", lineHeight: 0, margin: 0, marginBlock: -LEGEND_ROW_GAP / 2, marginInlineStart: -LEGEND_GAP, padding: 0, listStyle: "none" }}
     >
       {props.items.map((it, i) => {
         const on = !off.has(it.label);
@@ -98,7 +120,7 @@ export function Legend(props: LegendProps) {
           </>
         );
         return (
-          <li key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: size, color: p.paint("muted"), lineHeight: 1.3 }}>
+          <li key={i} style={{ display: "inline-flex", verticalAlign: "top", alignItems: "center", gap: LEGEND_MARK_GAP, marginBlock: LEGEND_ROW_GAP / 2, marginInlineStart: LEGEND_GAP, fontSize: size, color: p.paint("muted"), lineHeight: `${LEGEND_LINE}px` }}>
             {toggle ? (
               // The name is the same in every state; aria-pressed conveys the state. Hidden items are struck through with a faded swatch (not conveyed by color alone). Hit area of 24px or more
               <button
@@ -111,7 +133,7 @@ export function Legend(props: LegendProps) {
                   toggle(it.label);
                   setTouched(true);
                 }}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 24, minWidth: 24, padding: "0 2px", margin: 0, border: 0, borderRadius: 4, background: "transparent", color: "inherit", fontSize: "inherit", lineHeight: "inherit", cursor: last ? "default" : undefined }}
+                style={{ display: "inline-flex", alignItems: "center", gap: LEGEND_MARK_GAP, minHeight: 24, minWidth: 24, padding: "0 2px", margin: 0, border: 0, borderRadius: 4, background: "transparent", color: "inherit", fontSize: "inherit", lineHeight: "inherit", cursor: last ? "default" : undefined }}
               >
                 {body}
               </button>
@@ -138,23 +160,25 @@ function LegendSwatch({ p, item, off }: { p: Painter; item: LegendItem; off?: bo
   // Tokens become theme colors, mixed colors ("mix:ratio") the same mix as the chart marks, anything else as is
   const color = legendFill(p, item.color);
   const shape = item.shape ?? "square";
+  const face = item.hollow ? hollowFace(p, item.color === "accent") : color;
   if (shape === "line" || shape === "dash")
     return (
-      <svg width={14} height={8} aria-hidden="true" style={{ flex: "none", opacity: off ? 0.35 : undefined }}>
-        <line x1={1} x2={13} y1={4} y2={4} stroke={color} strokeWidth={2} strokeDasharray={shape === "dash" ? "3 2" : undefined} strokeLinecap="round" />
-        {shape === "line" ? <circle cx={7} cy={4} r={2.2} fill={color} /> : null}
+      <svg width={LEGEND_LINE_MARK} height={LEGEND_MARK} aria-hidden="true" style={{ flex: "none", opacity: off ? 0.35 : undefined }}>
+        <line x1={1} x2={LEGEND_LINE_MARK - 1} y1={LEGEND_MARK / 2} y2={LEGEND_MARK / 2} stroke={color} strokeWidth={2} strokeDasharray={shape === "dash" ? "4 2.5" : undefined} strokeLinecap="round" />
+        {shape === "line" ? <circle cx={LEGEND_LINE_MARK / 2} cy={LEGEND_MARK / 2} r={3} fill={color} /> : null}
       </svg>
     );
   return (
     <span
       aria-hidden="true"
       style={{
-        width: 9,
-        height: 9,
+        width: LEGEND_MARK,
+        height: LEGEND_MARK,
         flex: "none",
-        borderRadius: shape === "circle" ? 9 : 2.5,
-        background: color,
-        boxShadow: item.color === "neutral" || item.color === "neutralSoft" || !item.color ? `inset 0 0 0 1px ${p.paint("line2")}` : undefined,
+        borderRadius: shape === "circle" ? LEGEND_MARK : 2,
+        // The chart's stripes (core/hatch): the colour of text on the mark, 1.4px wide and 7px apart. A hollow mark is a faint face (hollowFace) with a line along its top (hollowEdge), so stripes on it take the card's text colour
+        background: item.hatch ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${item.hollow ? p.paint("ink") : legendHatchInk(p, item.color)} ${HATCH_OPACITY * 100}%, transparent) 0 1.4px, transparent 1.4px 7px), ${face}` : face,
+        boxShadow: item.hollow ? `inset 0 2.5px 0 0 ${legendHollowEdge(p, item.color)}` : item.color === "neutral" || item.color === "neutralSoft" || !item.color ? `inset 0 0 0 1px ${p.paint("line2")}` : undefined,
         opacity: off ? 0.35 : undefined,
       }}
     />
@@ -178,8 +202,10 @@ export interface ChartCardProps {
   number?: string | number;
   title: ReactNode;
   subtitle?: ReactNode;
-  /** Legend to the right of the subtitle. An array or any node */
+  /** Legend under the subtitle. An array or any node */
   legend?: LegendItem[] | ReactNode;
+  /** Where the legend goes. "below" (default): its own rows under the subtitle, starting at the left, in reading order. "beside": to the right of the subtitle while it fits on that row, right-aligned */
+  legendPosition?: "below" | "beside";
   /** Replay button. When true, replays the chart inside */
   replay?: boolean;
   /** Called when replay is pressed */
@@ -234,7 +260,10 @@ export function ChartCard(props: ChartCardProps) {
     setReplayN((n) => n + 1);
     props.onReplay?.();
   };
-  const legend = Array.isArray(props.legend) ? <Legend items={props.legend as LegendItem[]} theme={props.theme} locale={props.locale} /> : props.legend;
+  const beside = props.legendPosition === "beside";
+  // An empty list counts as no legend, so it adds no row
+  const legend = Array.isArray(props.legend) ? props.legend.length ? <Legend items={props.legend as LegendItem[]} align={beside ? "end" : "start"} theme={props.theme} locale={props.locale} /> : null : props.legend;
+  const below = !beside && !!legend;
   const H = props.as ?? "h3";
   const num = props.number === undefined ? null : typeof props.number === "number" ? String(props.number).padStart(2, "0") : props.number;
   const showReplay = props.replay || props.onReplay;
@@ -307,8 +336,10 @@ export function ChartCard(props: ChartCardProps) {
           ) : null}
         </div>
         {props.subtitle !== undefined || legend ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px 12px", flexWrap: "wrap", minHeight: 18 }}>
-            {props.subtitle !== undefined ? <span style={{ fontSize: 12.5, color: p.paint("muted"), lineHeight: 1.4 }}>{props.subtitle}</span> : <span />}
+          // A legend in "below" position takes its own rows under the subtitle, from the left: the subtitle gets 18px lines (whole pixels, like the legend rows, so the chart under them stays on the pixel grid).
+          // Otherwise (no legend, or "beside") the row is laid out as before. "wrap" ends the card's balance for browsers without "pretty", so the subtitle fills the width there too
+          <div style={below ? { display: "flex", flexDirection: "column", gap: HEADER_LEGEND_GAP, textWrap: "wrap" } : { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px 12px", flexWrap: "wrap", minHeight: 18, textWrap: beside ? undefined : "wrap" }}>
+            {props.subtitle !== undefined ? <span style={{ fontSize: 12.5, color: p.paint("muted"), lineHeight: below ? "18px" : 1.4, textWrap: beside ? undefined : "pretty" }}>{props.subtitle}</span> : below ? null : <span />}
             {legend}
           </div>
         ) : null}

@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
-import { CHARTS, chartsIn, COMMON_OPTIONS, commonOptionsIn, findGroup, findLevel, GROUPS, LEVELS, localizeDef, schemaFor, schemaForIn, specSchema, specSchemaIn, suggestCharts, validateSpec, VARIANTS, variantsIn, variantSpec, type ChartSpec } from "../src/spec";
+import { CHARTS, chartsIn, COMMON_OPTIONS, commonOptionsIn, findGroup, findLevel, formatIssues, GROUPS, LEVELS, localizeDef, schemaFor, schemaForIn, specSchema, specSchemaIn, suggestCharts, validateSpec, VARIANTS, variantsIn, variantSpec, type ChartSpec } from "../src/spec";
+import { renderSpecToSVG } from "../src/server";
 import { VARIANT_NAMES_KO } from "../src/spec/locales/variants-ko";
 import { CHANNELS, META, resolveMeta } from "../src/spec/meta";
 import * as samples from "../src/spec/samples";
@@ -101,7 +102,7 @@ describe("Korean registry (localizeDef, chartsIn)", () => {
   it("example data: the Korean version has the same numbers, fields and row count as the English one", () => {
     const all = samples as unknown as Record<string, Record<string, unknown>[]>;
     const koNames = Object.keys(all).filter((k) => k.endsWith("SampleKo"));
-    expect(koNames.length).toBe(44);
+    expect(koNames.length).toBe(46);
     // In a wide table (skyline) the field names are the series names, so the Korean version has Korean field names too.
     // For that table only the values are compared, in the same order
     const WIDE = new Set(["skylineSampleKo"]);
@@ -176,7 +177,7 @@ describe("validateSpec messages", () => {
     for (const i of [...en.errors, ...en.warnings]) expect(i.message, i.code).not.toMatch(HANGUL);
     for (const i of [...ko.errors, ...ko.warnings]) expect(i.message, i.code).toMatch(HANGUL);
     expect(en.warnings.find((w) => w.code === "unknown_channel")?.message).toContain("Pie chart has no channel");
-    expect(ko.warnings.find((w) => w.code === "unknown_channel")?.message).toBe('파이 차트에는 "colour" 채널이 없어요. 가능한 채널: label, value');
+    expect(ko.warnings.find((w) => w.code === "unknown_channel")?.message).toBe('파이 차트에는 "colour" 채널이 없어요. 색은 테마에서 와요. 강조한 항목은 강조색, 나머지는 회색이에요. 강조할 항목은 options.highlight로 고르고, 색은 theme: { accent: "#0B8FD8" }처럼 바꿔요. 가능한 채널: label, value');
     expect(ko.errors.find((e) => e.code === "field_not_found")?.message).toContain('"name"인가요?');
     expect(validateSpec({ type: "sankey", data: [{ a: 1 }] }, { lang: "ko" }).errors[0].message).toBe("encoding.source 값이 필요해요. 데이터 필드: a");
     expect(validateSpec({ type: "sankey", data: [{ a: 1 }] }).errors[0].message).toBe("encoding.source (Source node) is required. Data fields: a");
@@ -464,6 +465,92 @@ describe("pie and donut slices (options.other)", () => {
     expect(CHARTS.filter((c) => c.options.some((o) => o.name === "other")).map((c) => c.type)).toEqual(["pie", "donut"]);
     for (const t of ["pie", "donut"]) expect(KO.find((k) => k.type === t)!.options.find((o) => o.name === "other")!.description, t).toMatch(HANGUL);
   });
+  it("donut sweep is 360 or 180: a value between warns that it draws a full ring, a value outside is an error", () => {
+    const data = [{ label: "a", value: 3 }, { label: "b", value: 1 }];
+    const codes = (sweep: number) => {
+      const v = validateSpec({ type: "donut", data, options: { sweep } });
+      return [...v.errors, ...v.warnings].map((i) => i.code);
+    };
+    expect([codes(180), codes(360), codes(270), codes(90)]).toEqual([[], [], ["bad_sweep"], ["out_of_range"]]);
+    expect(validateSpec({ type: "donut", data, options: { sweep: 270 } }, { lang: "ko" }).warnings[0].message).toBe("options.sweep 값은 360(원)이나 180(반원)이에요. 다른 값(지금 270)은 360으로 그려요");
+  });
+});
+
+describe("inputs that draw wrong with no error (expert review D17)", () => {
+  const warns = (spec: unknown, lang?: "ko") => validateSpec(spec, { lang }).warnings.map((w) => `${w.code} ${w.message}`);
+
+  it("sankey: a flow back to an earlier node, named with its ends and value as the chart's note names it", () => {
+    const sankey = { type: "sankey", data: [{ s: "A", t: "B", v: 10 }, { s: "B", t: "C", v: 6 }, { s: "C", t: "A", v: 3 }], encoding: { source: "s", target: "t", value: "v" } };
+    expect(warns(sankey)).toEqual(["sankey_cycle 1 flow goes back to a node earlier on its path and is left out of the drawing (C → A 3). For flows in both directions, use network or chord"]);
+    expect(warns(sankey, "ko")).toEqual(["sankey_cycle 경로 앞쪽 노드로 되돌아가는 흐름 1개는 빼고 그려요(C → A 3). 양방향 흐름은 network나 chord로 그려요"]);
+    expect(warns({ ...sankey, data: sankey.data.slice(0, 2) })).toEqual([]);
+  });
+
+  it("treemap and sunburst: items of 0 or less, worded as pie slices", () => {
+    const data = [{ l: "A", v: 10 }, { l: "B", v: 0 }, { l: "C", v: -5 }, { l: "D", v: 3 }];
+    expect(warns({ type: "treemap", data, encoding: { label: "l", value: "v" } })).toEqual(['nonpositive_value 2 items are 0 or less and left out ("B" 0, "C" -5)']);
+    expect(warns({ type: "sunburst", data, encoding: { label: "l", value: "v" } }, "ko")).toEqual(['nonpositive_value 0 이하인 항목 2개는 빼고 그려요("B" 0, "C" -5)']);
+  });
+
+  it("candlestick: high below low, or open or close outside high and low", () => {
+    const data = [{ d: "2025-01-01", o: 10, h: 8, l: 12, c: 11 }, { d: "2025-01-02", o: 11, h: 13, l: 10, c: 12 }, { d: "2025-01-03", o: 12, h: 13, l: 11, c: 14 }];
+    const spec = { type: "candlestick", data, encoding: { x: "d", open: "o", high: "h", low: "l", close: "c" } };
+    expect(warns(spec)).toEqual(["candle_range 2 rows have high below low, or open or close outside high and low, so high and low are drawn stretched over open and close (row 1: high 8 < low 12, row 3: close 14 > high 13)"]);
+    expect(warns(spec, "ko")).toEqual(["candle_range 고가가 저가보다 낮거나 시가·종가가 고가와 저가 밖인 행 2개는 고가와 저가를 시가·종가까지 늘려 그려요(1행: 고가 8 < 저가 12, 3행: 종가 14 > 고가 13)"]);
+  });
+
+  it("radar with fewer than 3 axes, funnel steps that grow, gauge values outside min to max", () => {
+    expect(warns({ type: "radar", data: [{ a: "Speed", v: 3 }], encoding: { axis: "a", value: "v" } })).toEqual(["radar_few_axes A radar needs 3 or more axes to draw an area, and the data has 1. A bar chart compares one value more clearly"]);
+    expect(warns({ type: "radar", data: ["Speed", "Power", "Range"].map((a) => ({ a, v: 3 })), encoding: { axis: "a", value: "v" } })).toEqual([]);
+    expect(warns({ type: "funnel", data: [{ s: "Visit", u: 100 }, { s: "Signup", u: 140 }, { s: "Pay", u: 20 }], encoding: { label: "s", value: "u" } })).toEqual(['funnel_growth 1 step is larger than the step before, so the rate is above 100% ("Signup" 140%). Funnel steps usually shrink: check the order of the rows']);
+    expect(warns({ type: "gauge", data: [{ value: 140, target: 100 }], encoding: { value: "value", target: "target" }, options: { max: 100 } })).toEqual(["gauge_out_of_range value 140 is above max 100, so it is drawn at the end of the gauge. Change options.max to fit it"]);
+    expect(warns({ type: "gauge", data: [{ value: -20 }], encoding: { value: "value" } }, "ko")).toEqual(["gauge_out_of_range value 값(-20)이 min 0보다 작아서 게이지 처음에 그려요. 범위 안에 넣으려면 options.min 값을 바꿔 주세요"]);
+    expect(warns({ type: "gauge", data: [{ value: 72, target: 80 }], encoding: { value: "value", target: "target" } })).toEqual([]);
+  });
+
+  it('format "percent" on values between -1 and 1 asks for "ratio"', () => {
+    const spec = { type: "bar", data: [{ step: "Visit", rate: 0.12 }, { step: "Cart", rate: 0.43 }], encoding: { x: "step", y: "rate" }, options: { format: "percent" } };
+    expect(warns(spec)).toEqual(['percent_looks_like_ratio format "percent" shows a value as it is (42 → 42%), and every value of rate is between -1 and 1, so 0.12 reads as 0.12%. If they are ratios (0.12 = 12%), use format "ratio"']);
+    expect(warns(spec, "ko")).toEqual(['percent_looks_like_ratio format "percent"는 값을 그대로 보여 줘요(42 → 42%). rate 값이 모두 -1~1 사이라 그대로 두면 0.12%로 읽혀요. 비율(0.12 = 12%)이면 format을 "ratio"로 써 주세요']);
+    expect(warns({ ...spec, options: { format: "ratio" } })).toEqual([]);
+    expect(warns({ ...spec, data: [{ step: "Visit", rate: 12 }, { step: "Cart", rate: 43 }] })).toEqual([]);
+  });
+});
+
+describe("hints for names from other libraries", () => {
+  const bar = { type: "bar", data: [{ m: "a", s: "x", v: 1 }], encoding: { x: "m", y: "v", series: "s" } };
+  const first = (spec: unknown) => validateSpec(spec).warnings[0]?.message;
+
+  it("stacking points to layout or stack, colors to the theme", () => {
+    expect(first({ ...bar, options: { stacked: true } })).toBe('Bar chart has no option "stacked". To stack, set layout: "stacked"');
+    expect(first({ ...bar, options: { stack: "stacked" } })).toBe('Bar chart has no option "stack". To stack, set layout: "stacked"');
+    expect(first({ ...bar, type: "area", options: { stacked: true } })).toBe('Area chart has no option "stacked". To stack, set stack: "stacked"');
+    expect(first({ ...bar, options: { colors: ["red"] } })).toBe('Bar chart has no option "colors". Colors come from the theme: the highlighted item gets the accent color and the rest are gray. Choose it with options.highlight, and change the colors with theme, such as theme: { accent: "#0B8FD8" }');
+    expect(first({ ...bar, type: "line", encoding: { ...bar.encoding, color: "s" } })).toBe('Line chart has no channel "color". Put the field that splits the data in series. Colors come from the theme: the highlighted item gets the accent color and the rest are gray. Choose it with options.highlight, and change the colors with theme, such as theme: { accent: "#0B8FD8" }. Available channels: x, y, series, lower, upper');
+  });
+
+  it("card text at the top level goes in card", () => {
+    expect(first({ ...bar, title: "Sales" })).toBe('Unknown key "title" is ignored. Put it in card: { title: … }');
+    expect(validateSpec({ ...bar, subtitle: "2025" }, { lang: "ko" }).warnings[0].message).toBe('"subtitle" 키는 알 수 없어서 무시해요. card: { subtitle: … } 안에 넣어 주세요');
+  });
+
+  it("a Vega-Lite spec gets the same chart written here", () => {
+    const vl = { $schema: "https://vega.github.io/schema/vega-lite/v5.json", mark: "bar", data: { values: [{ month: "Jan", sales: 3 }] }, encoding: { x: { field: "month", type: "nominal" }, y: { field: "sales", type: "quantitative" } } };
+    const r = validateSpec(vl);
+    expect(r.errors.map((e) => e.code)).toEqual(["missing_type"]);
+    expect(r.errors[0].message).toMatch(/^type is required\. This looks like Vega-Lite\. Write it as \{ type: "bar", encoding: \{ x: "month", y: "sales" \} \}\. Possible values: /);
+    expect(r.warnings.map((w) => w.message)).toEqual(['Unknown key "mark" is ignored. The chart is set by type, such as type: "bar"']);
+    expect(validateSpec({ ...vl, type: "bar" }).errors.map((e) => e.message)).toEqual(['encoding.x must be a field name (string): write "month", not { field: "month" }', 'encoding.y must be a field name (string): write "sales", not { field: "sales" }']);
+    expect(validateSpec({ mark: { type: "arc" }, encoding: { theta: { field: "n" }, color: { field: "k" } } }).errors[0].message).toContain('Write it as { type: "pie", encoding: { label: "k", value: "n" } }.');
+    expect(validateSpec({ mark: "rule" }).errors[0].message).toContain('This looks like Vega-Lite: "mark" is type here.');
+  });
+
+  it("error text writes the path once (formatIssues and the server render)", () => {
+    const area = { type: "area", data: [{ m: "a", v: 1 }], encoding: { x: "m", y: "v" }, options: { stack: "normal" } };
+    expect(formatIssues(validateSpec(area))).toBe('✗ options.stack must be one of "none" | "stacked" | "percent"');
+    expect(() => renderSpecToSVG(area as ChartSpec)).toThrow('Invalid spec: options.stack must be one of "none" | "stacked" | "percent"');
+    expect(formatIssues(validateSpec({ type: "pie", data: [{ name: "a", value: 1 }], encoding: { label: "nam" } }))).toBe('✗ encoding.label: Field "nam" is not in the data. Did you mean "name"? Available fields: name, value');
+  });
 });
 
 describe("options.annotations", () => {
@@ -483,7 +570,7 @@ describe("options.annotations", () => {
   });
 
   it("puts the annotation types in the JSON Schema", () => {
-    expect(JSON.stringify(schemaFor("line"))).toContain('"enum":["band","line","event","forecast","trend","weekends"]');
+    expect(JSON.stringify(schemaFor("line"))).toContain('"enum":["band","line","event","forecast","trend","weekends","note"]');
     expect(JSON.stringify(schemaFor("candlestick"))).toContain('"annotations"');
   });
 });

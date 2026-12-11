@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { ChartFrame, Txt } from "../core/ChartFrame";
 import { arcPath, polar, TAU } from "../core/geometry";
+import { onDots } from "../core/hatchMark";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { swatch, type Swatch } from "../core/palette";
@@ -230,10 +231,13 @@ export function SunburstChart<T = Row>(props: SunburstChartProps<T>) {
             const name = truncate(a.node.label, labelRoom(r0, r1, a.a0, a.a1, fs, 3), fs, 700);
             if (!name) return null;
             const [x, y] = polar(cx, cy, rm, mid);
-            return (
+            return onDots(
+              p.theme,
+              a.sw.fill,
               <Txt key={a.node.id} x={x} y={y} anchor="middle" size={fs} weight={700} fill={a.sw.text} opacity={o}>
                 {name}
-              </Txt>
+              </Txt>,
+              a.node.id,
             );
           })}
         </g>

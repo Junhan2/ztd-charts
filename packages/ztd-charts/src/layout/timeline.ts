@@ -1,4 +1,4 @@
-import { dayFirstOf, isDateText, toDate } from "../core/format";
+import { dayFirstOf, isDateText, isMidnight, toDate } from "../core/format";
 import { fitDomain } from "../core/scale";
 import { getter, strGetter, toNumber, uniq } from "../data/accessor";
 import type { Accessor } from "../core/types";
@@ -182,11 +182,6 @@ export function timelineDomain(m: Pick<TimelineModel, "kind" | "items" | "dateOn
   const pad = m.dateOnly ? DAY : DAY / 2;
   return lo === hi ? [lo - pad, hi + pad] : [lo, hi];
 }
-
-const isMidnight = (t: number) => {
-  const d = new Date(t);
-  return d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0;
-};
 
 /** Row order: "none" in order of first appearance, "start" by earliest start, "duration" by longest total duration */
 export type TimelineSort = "none" | "start" | "duration";

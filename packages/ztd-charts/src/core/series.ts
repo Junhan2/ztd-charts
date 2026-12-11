@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, dateParts, dayFirstOf, isDateText, isYear, toDate } from "./format";
+import { DEFAULT_LOCALE, dateParts, dayFirstOf, isDateText, isMidnight, isYear, toDate } from "./format";
 import { langOf } from "./i18n";
 import { lazyArray } from "./lazy";
 import { getter, toNumber, uniq } from "../data/accessor";
@@ -106,7 +106,8 @@ export function prepSeries<T>(data: readonly T[], x: Accessor<T, unknown> | unde
   if (type === "date" && !dfmt) {
     const span = xnum.length > 1 ? xnum[xnum.length - 1] - xnum[0] : 0;
     const monthly = same && k0 === 2;
-    dfmt = monthly || span > 86400000 * 120 ? { month: "short" } : span < 86400000 * 2 ? { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" } : { month: "numeric", day: "numeric" };
+    // Under two days the label has the time of day, unless every value is a date with no time ("1/1", not "1/1, 12:00 AM")
+    dfmt = monthly || span > 86400000 * 120 ? { month: "short" } : span < 86400000 * 2 && !xnum.every(isMidnight) ? { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" } : { month: "numeric", day: "numeric" };
     if (span > 86400000 * 800) dfmt = { year: "numeric", month: "short" };
   }
   let labels: string[];

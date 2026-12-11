@@ -3,7 +3,8 @@ import { AnnotationsOver, AnnotationsUnder, annotationYs, describeAnnotations, t
 import { AXIS_FONT, AxisPill, fitTickLabels, GridY, HoverLine, tickLabels, yAxisWidth } from "../core/axis";
 import { BrushBand, changeRatio, ExtremeTags, signedPercent, useChartBrush, useZoom, type BrushProps } from "../core/brush";
 import { ChartFrame, Txt } from "../core/ChartFrame";
-import { dayFirstOf, formatDate, makeTickFormatter, toDate, type DayFirstProps } from "../core/format";
+import { fillClass } from "../core/surface";
+import { dayFirstOf, formatDate, isMidnight, makeTickFormatter, toDate, type DayFirstProps } from "../core/format";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { readableOn } from "../core/palette";
@@ -381,7 +382,8 @@ export function CandlestickChart<T = Row>(props: CandlestickChartProps<T>) {
       const maxT = Math.max(2, Math.floor((x1 - x0) / 80));
       if (dated) {
         let kk = 0;
-        for (const tk of timeTicks(cs[0].t, cs[n - 1].t, maxT, c.locale)) {
+        // Daily candles (dates with no time of day) get day ticks even over a day or two
+        for (const tk of timeTicks(cs[0].t, cs[n - 1].t, maxT, c.locale, cs.every((q) => isMidnight(q.t)))) {
           while (kk < n - 1 && cs[kk + 1].t <= tk.t) kk++;
           ticks.push({ x: cx(kk), label: tk.label });
         }
@@ -508,9 +510,9 @@ export function CandlestickChart<T = Row>(props: CandlestickChartProps<T>) {
         const dimmed = c.active !== null && c.active !== k ? 0.55 : 1;
         return (
           <g key={it.key} opacity={it.exiting ? 0.3 : dimmed}>
-            {hasVolume && Number.isFinite(q.v) ? <rect x={xx - bodyW / 2} y={yv} width={bodyW} height={Math.max(0, H - bottom - yv)} fill={col} opacity={0.32} /> : null}
+            {hasVolume && Number.isFinite(q.v) ? <rect className={fillClass(p.theme)} x={xx - bodyW / 2} y={yv} width={bodyW} height={Math.max(0, H - bottom - yv)} fill={col} opacity={0.32} /> : null}
             <line x1={xx} x2={xx} y1={yh} y2={yl} stroke={col} strokeWidth={1} />
-            <rect x={xx - bodyW / 2} y={bodyTop} width={bodyW} height={bodyH} rx={bodyW >= 6 ? 1.5 : 0} fill={col} />
+            <rect className={fillClass(p.theme)} x={xx - bodyW / 2} y={bodyTop} width={bodyW} height={bodyH} rx={bodyW >= 6 ? 1.5 : 0} fill={col} />
           </g>
         );
       })}

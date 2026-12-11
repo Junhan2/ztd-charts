@@ -1,19 +1,21 @@
 import { createElement } from "react";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
-import { Chart, autoLegend, encodingToProps, facetPropsOf, resolveDef, specFacet } from "../charts/Chart";
+import { Chart, autoLegend, encodingToProps, facetPropsOf, legendKey, resolveDef, specFacet } from "../charts/Chart";
 import { FACET_GAP, FACET_LEGEND_H, FACET_ROW_GAP, FACET_TITLE_H, FACET_TITLE_SIZE, planFacets, type FacetInput } from "../core/facet";
-import { CARD_INSET, CARD_TEXT } from "../components/ChartCard";
+import { CARD_INSET, CARD_TEXT, HEADER_LEGEND_GAP, LEGEND_FONT, LEGEND_GAP, LEGEND_LINE, LEGEND_LINE_MARK, LEGEND_MARK, LEGEND_MARK_GAP, LEGEND_ROW_GAP } from "../components/ChartCard";
 import { ThemeProvider, makePainter, resolveThemeInput } from "../theme/context";
 import { baseCss } from "../core/css";
-import { legendFill } from "../core/palette";
+import { HATCH_OPACITY } from "../core/hatch";
+import { hollowFace, legendFill, legendHatchInk, legendHollowEdge } from "../core/palette";
 import { DEFAULT_LOCALE } from "../core/format";
 import { langOf, type ChartLang } from "../core/i18n";
 import { textWidth, truncate } from "../core/text";
 import { fetchChartData, readResponse } from "../data/useChartData";
 import { themeToCss, type ChartTheme } from "../theme/tokens";
+import { lookTheme, withHeatAccent, withSurface } from "../theme/look";
 import { levelBadge } from "../spec/labels";
-import { capChartSize, nameIn, specLocale, type ChartMeta } from "../spec/meta";
-import { inlineRows, validateSpec } from "../spec/validate";
+import { capChartSize, nameIn, resolveMeta, specLocale, usesHeatScale, type ChartMeta } from "../spec/meta";
+import { inlineRows, issueText, validateSpec } from "../spec/validate";
 import type { ChartSpec, SpecFacet } from "../spec/types";
 import { registerMap } from "../geo/registry";
 import { krSido } from "../geo/kr-sido";
@@ -51,7 +53,7 @@ function csvRows(data: unknown): Record<string, unknown>[] | undefined {
 /** Spec validation. Throws with the collected reasons when invalid */
 function assertValid(spec: ChartSpec, lang: ChartLang, rows?: Record<string, unknown>[]) {
   const v = validateSpec(spec, { lang, rows });
-  if (!v.valid) throw new Error(`${lang === "ko" ? "스펙 오류" : "Invalid spec"}: ${v.errors.map((e) => `${e.path} ${e.message}`).join("; ")}`);
+  if (!v.valid) throw new Error(`${lang === "ko" ? "스펙 오류" : "Invalid spec"}: ${v.errors.map(issueText).join("; ")}`);
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -110,10 +112,24 @@ function wrapBalanced(s: string, max: number, size: number, weight?: number): st
   return wrapWords(s, hi, size, weight);
 }
 
+/**
+ * Like wrapWords (each line filled to the width), except that a last line holding a single word takes one more word from the line above,
+ * as the browser card's text-wrap: pretty does for the subtitle
+ */
+function wrapPretty(s: string, max: number, size: number): string[] {
+  const lines = wrapWords(s, max, size);
+  const n = lines.length;
+  if (n < 2 || lines[n - 1].includes(" ")) return lines;
+  const above = lines[n - 2].split(" ");
+  if (above.length < 3) return lines;
+  const last = `${above.pop()} ${lines[n - 1]}`;
+  return textWidth(last, size) > max ? lines : [...lines.slice(0, n - 2), above.join(" "), last];
+}
+
 /** Inner markup and viewBox size of each chart svg (class="ztd-svg") in the markup. Small multiples have one per panel. The closing tag is found by counting pairs, nested svgs included */
-function extractPanels(markup: string): { inner: string; vw: number; vh: number }[] {
-  const out: { inner: string; vw: number; vh: number }[] = [];
-  const open = /<svg\b[^>]*class="ztd-svg"[^>]*>/g;
+function extractPanels(markup: string): { inner: string; vw: number; vh: number; cls?: string }[] {
+  const out: { inner: string; vw: number; vh: number; cls?: string }[] = [];
+  const open = /<svg\b[^>]*class="ztd-svg( [^"]*)?"[^>]*>/g;
   const tag = /<svg\b|<\/svg>/g;
   for (let m = open.exec(markup); m; m = open.exec(markup)) {
     let depth = 1;
@@ -122,7 +138,8 @@ function extractPanels(markup: string): { inner: string; vw: number; vh: number 
     while (depth && (t = tag.exec(markup))) depth += t[0] === "</svg>" ? -1 : 1;
     if (!t) break;
     const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(m[0]);
-    out.push({ inner: markup.slice(open.lastIndex, t.index), vw: vb ? Number(vb[1]) : 0, vh: vb ? Number(vb[2]) : 0 });
+    // A surface class (ztd-sf-*) travels to the svg that takes the panel's place, so its scoped style still applies
+    out.push({ inner: markup.slice(open.lastIndex, t.index), vw: vb ? Number(vb[1]) : 0, vh: vb ? Number(vb[2]) : 0, ...(m[1] ? { cls: m[1].trim() } : {}) });
     open.lastIndex = tag.lastIndex;
   }
   return out;
@@ -153,12 +170,12 @@ function facetBody(spec: ChartSpec, facet: SpecFacet, def: ChartMeta, rows: Reco
         const fill = pn.isPicked ? T.accentText : plan.isPanelPick ? T.muted : T.ink;
         const lastW = pn.last !== undefined ? textWidth(pn.last, FACET_TITLE_SIZE, 700) + 8 : 0;
         const svg = panels[i];
-        const text = (tx: number, s: string, end?: boolean) => `<text x="${tx}" y="${y + 14}"${end ? ' text-anchor="end"' : ""} font-size="${FACET_TITLE_SIZE}" font-weight="700" fill="${fill}">${esc(s)}</text>`;
+        const text = (tx: number, s: string, end?: boolean) => `<text x="${tx}" y="${y + 16.5}"${end ? ' text-anchor="end"' : ""} font-size="${FACET_TITLE_SIZE}" font-weight="700" fill="${fill}">${esc(s)}</text>`;
         return (
           `<g data-facet="${esc(pn.value)}">` +
           text(x, truncate(pn.label, plan.pw - lastW, FACET_TITLE_SIZE, 700)) +
           (pn.last !== undefined ? text(x + plan.pw, pn.last, true) : "") +
-          (svg ? `<svg x="${x}" y="${y + FACET_TITLE_H}" width="${plan.pw}" height="${plan.ph}" viewBox="0 0 ${svg.vw || plan.pw} ${svg.vh || plan.ph}" overflow="visible">${svg.inner}</svg>` : "") +
+          (svg ? `<svg x="${x}" y="${y + FACET_TITLE_H}" width="${plan.pw}" height="${plan.ph}" viewBox="0 0 ${svg.vw || plan.pw} ${svg.vh || plan.ph}" overflow="visible"${svg.cls ? ` class="${esc(svg.cls)}"` : ""}>${svg.inner}</svg>` : "") +
           `</g>`
         );
       })
@@ -167,7 +184,7 @@ function facetBody(spec: ChartSpec, facet: SpecFacet, def: ChartMeta, rows: Reco
 }
 
 /** One chart svg. The closing tag is found by counting pairs, so it does not run on into icon svgs inside HTML buttons outside the chart (the bar race's play button) */
-function extractSvg(markup: string): { inner: string; vw: number; vh: number } | null {
+function extractSvg(markup: string): { inner: string; vw: number; vh: number; cls?: string } | null {
   const panel = extractPanels(markup)[0];
   if (panel) return panel;
   const m = /<svg([^>]*)>([\s\S]*)<\/svg>/.exec(markup);
@@ -193,6 +210,15 @@ function svgOpen(W: number, H: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${fit(W)}" height="${fit(H)}" viewBox="0 0 ${W} ${H}"`;
 }
 
+/** The theme a spec draws with: opts.theme, else spec.theme (dark by default), with spec.look laid over it, and the heat scale's accent for a chart drawn on that scale */
+function specTheme(spec: ChartSpec, opts: RenderOptions): ChartTheme {
+  const base = resolveThemeInput((opts.theme ?? (spec.theme as never)) || "dark");
+  // A surface named in JSON (spec.theme, opts.theme) has no renderer yet: withSurface gives it one
+  const themed = spec.look ? lookTheme(spec.look, base) : withSurface(base);
+  // A brand colour named by the look stays; otherwise the card of a heat-scaled chart follows the scale (number, title accent, level chip)
+  return spec.look?.accent === undefined && usesHeatScale(resolveMeta(spec.type)?.type ?? spec.type, spec.options) ? withHeatAccent(themed) : themed;
+}
+
 /** A spec as a standalone SVG string. PNG conversion (resvg) uses it as is */
 export function renderSpecToSVG(spec: ChartSpec, opts: RenderOptions = {}): string {
   const locale = specLocale(spec, opts.locale);
@@ -202,7 +228,9 @@ export function renderSpecToSVG(spec: ChartSpec, opts: RenderOptions = {}): stri
   // { url } data is not fetched here (this is a synchronous function). Drawn as is, only the loading state would remain
   const rows = csv ?? inlineRows(spec.data);
   if (!rows) throw new Error(lang === "ko" ? "data.url 데이터는 먼저 가져와야 해요. renderSpecToSVG(await resolveSpecData(spec))처럼 resolveSpecData를 먼저 불러 주세요" : "data.url must be fetched first. Call resolveSpecData, as in renderSpecToSVG(await resolveSpecData(spec))");
-  const theme = resolveThemeInput((opts.theme ?? (spec.theme as never)) || "dark");
+  const theme = specTheme(spec, opts);
+  // The look is already in the theme, so the chart below does not apply it a second time
+  if (spec.look) spec = { ...spec, look: undefined };
   // Theme values inserted into the strings below are all escaped (even an unvalidated opts.theme cannot break out of an attribute)
   const T = Object.fromEntries(Object.entries(theme).map(([k, v]) => [k, esc(v)])) as Record<keyof ChartTheme, string>;
   // Render option sizes are taken unvalidated and reduced to MAX_CHART_SIZE per side (validateSpec guards the spec's options.width and height)
@@ -223,7 +251,7 @@ export function renderSpecToSVG(spec: ChartSpec, opts: RenderOptions = {}): stri
   const chartH = svg.vh || Number(optH) || 240;
   const font = theme.fontFamily.replace(/"/g, "'");
   const mono = theme.monoFamily.replace(/"/g, "'");
-  const body = (x: number, y: number) => (grid ? grid.at(x, y) : `<svg x="${x}" y="${y}" width="${inner}" height="${chartH}" viewBox="0 0 ${svg.vw || inner} ${chartH}" overflow="visible">${svg.inner}</svg>`);
+  const body = (x: number, y: number) => (grid ? grid.at(x, y) : `<svg x="${x}" y="${y}" width="${inner}" height="${chartH}" viewBox="0 0 ${svg.vw || inner} ${chartH}" overflow="visible"${svg.cls ? ` class="${esc(svg.cls)}"` : ""}>${svg.inner}</svg>`);
 
   if (!frame) {
     const H = Math.round(chartH + pad * 2);
@@ -240,54 +268,92 @@ export function renderSpecToSVG(spec: ChartSpec, opts: RenderOptions = {}): stri
   const title = card.title ?? (def ? nameIn(def, lang) : spec.type);
   const num = card.number ? `${card.number}` : "";
   const numW = num ? textWidth(num, 17, 700) + 10 : 0;
-  parts.push(`<text x="${cx0 + ip}" y="${y + 18}" font-family="${esc(mono)}" font-size="17" font-weight="700" fill="${T.accentText}">${esc(num)}</text>`);
-  // The card.accent word in the title gets the accent color. Every piece goes in a tspan (emoji removal for PNG looks at each piece)
-  const at = card.accent ? title.indexOf(card.accent) : -1;
-  const titleBody = at < 0 || !card.accent ? esc(title) : `<tspan>${esc(title.slice(0, at))}</tspan><tspan fill="${T.accentText}">${esc(card.accent)}</tspan><tspan>${esc(title.slice(at + card.accent.length))}</tspan>`;
-  parts.push(`<text x="${cx0 + ip + numW}" y="${y + 19}" font-size="22" font-weight="800" letter-spacing="-0.5" fill="${T.ink}">${titleBody}</text>`);
-  y += 30;
+  // A title wider than the browser card's title box wraps into even lines like the takeaway, 28px apart (whole pixels keep the chart below on the pixel grid). The number stays centered on the lines, as in the browser's row
+  const titleMax = cw - CARD_INSET - numW;
+  const titleLines = textWidth(title, 22, 800) <= titleMax ? [title] : wrapBalanced(title, titleMax, 22, 800);
+  const titleExtra = 28 * (titleLines.length - 1);
+  parts.push(`<text x="${cx0 + ip}" y="${y + 18 + titleExtra / 2}" font-family="${esc(mono)}" font-size="17" font-weight="700" fill="${T.accentText}">${esc(num)}</text>`);
+  // The card.accent word in the title gets the accent color, on each line it runs across. Every piece goes in a tspan (emoji removal for PNG looks at each piece)
+  const at = card.accent ? titleLines.join(" ").indexOf(card.accent) : -1;
+  let from = 0;
+  titleLines.forEach((line, i) => {
+    const a = Math.max(0, at - from);
+    const b = Math.min(line.length, at + (card.accent?.length ?? 0) - from);
+    const body = at < 0 || a >= b ? esc(line) : `<tspan>${esc(line.slice(0, a))}</tspan><tspan fill="${T.accentText}">${esc(line.slice(a, b))}</tspan><tspan>${esc(line.slice(b))}</tspan>`;
+    parts.push(`<text x="${cx0 + ip + numW}" y="${y + 19 + 28 * i}" font-size="22" font-weight="800" letter-spacing="-0.5" fill="${T.ink}">${body}</text>`);
+    from += line.length + 1;
+  });
+  y += 30 + titleExtra;
   // A toggleable legend (toggle) is the same as "auto" in an image (hidden series drop out of the chart and the legend)
-  const legend = card.legend === "auto" || card.legend === "toggle" ? autoLegend(spec, rows, locale ?? DEFAULT_LOCALE) : card.legend ?? [];
+  const legend = card.legend === "auto" || card.legend === "toggle" ? autoLegend(spec, rows, locale ?? DEFAULT_LOCALE) : (card.legend ?? legendKey(spec, rows, locale ?? DEFAULT_LOCALE));
   if (card.subtitle || legend.length) {
-    parts.push(`<text x="${cx0 + ip}" y="${y + 12}" font-size="12.5" fill="${T.muted}">${esc(card.subtitle ?? "")}</text>`);
-    // Like the browser card, the legend wraps and aligns right: each item is a 9px swatch + 6px + text, 12px between items, 18px between lines.
-    // If it fits on one line beside the subtitle, it goes on the subtitle line; otherwise it starts on the line below the subtitle
+    // "beside" keeps the legend to the right of the subtitle while both fit on one row (right-aligned lines otherwise); the default puts it on its own rows under the subtitle, from the left
+    const beside = card.legendPosition === "beside";
+    // A subtitle wider than the card wraps 18px apart. Under it the legend starts below its last line.
+    // The default fills each line like the browser's text-wrap: pretty (no single word left on the last line); "beside" keeps the even lines of text-wrap: balance
+    const subMax = cw - CARD_INSET;
+    const subtitleLines = card.subtitle && textWidth(card.subtitle, 12.5) > subMax ? (beside ? wrapBalanced : wrapPretty)(card.subtitle, subMax, 12.5) : [card.subtitle ?? ""];
+    subtitleLines.forEach((l, i) => parts.push(`<text x="${cx0 + ip}" y="${y + 12 + 18 * i}" font-size="12.5" fill="${T.muted}">${esc(l)}</text>`));
+    // Same sizes as the browser legend (LEGEND_* in ChartCard): mark + gap + text per item, items LEGEND_GAP apart, lines LEGEND_ROW_GAP apart
     const lineMax = cw - ip * 2;
     const items = legend.map((it) => {
-      const label = truncate(it.label, lineMax - 15, 11.5);
-      const tw = textWidth(label, 11.5);
-      return { it, label, tw, w: 15 + tw };
+      const mw = it.shape === "line" || it.shape === "dash" ? LEGEND_LINE_MARK : LEGEND_MARK;
+      const label = truncate(it.label, lineMax - mw - LEGEND_MARK_GAP, LEGEND_FONT);
+      return { it, label, mw, w: mw + LEGEND_MARK_GAP + textWidth(label, LEGEND_FONT) };
     });
-    const lineW = (line: typeof items) => line.reduce((s, x) => s + x.w, 0) + Math.max(0, line.length - 1) * 12;
-    const lines: (typeof items)[] = [];
-    for (const item of items) {
-      const last = lines[lines.length - 1];
-      if (last && lineW(last) + 12 + item.w <= lineMax) last.push(item);
-      else lines.push([item]);
+    const lineW = (line: typeof items) => line.reduce((s, x) => s + x.w, 0) + Math.max(0, line.length - 1) * LEGEND_GAP;
+    const fill = (max: number) => {
+      const out: (typeof items)[] = [];
+      for (const item of items) {
+        const last = out[out.length - 1];
+        if (last && lineW(last) + LEGEND_GAP + item.w <= max) last.push(item);
+        else out.push([item]);
+      }
+      return out;
+    };
+    let lines = fill(lineMax);
+    // Evened out like the browser legend (text-wrap: balance): the narrowest width that keeps the line count, so the last line is not left with one item
+    if (lines.length > 1) {
+      let lo = 0;
+      let hi = lineMax;
+      while (hi - lo > 0.5) {
+        const mid = (lo + hi) / 2;
+        if (fill(mid).length > lines.length) lo = mid;
+        else hi = mid;
+      }
+      lines = fill(hi);
     }
     const subW = card.subtitle ? textWidth(card.subtitle, 12.5) : 0;
-    const besideSubtitle = lines.length === 1 && (!card.subtitle || subW + 12 + lineW(lines[0]) <= lineMax);
+    const besideSubtitle = beside && lines.length === 1 && (!card.subtitle || subW + 12 + lineW(lines[0]) <= lineMax);
     const paint = makePainter(theme, false);
-    let ly = besideSubtitle || !card.subtitle ? y : y + 18;
+    const step = LEGEND_LINE + LEGEND_ROW_GAP;
+    // First legend line: on the subtitle's line when it fits beside it (2px up, so the 20px legend line and the 18px subtitle line share a center), otherwise below the subtitle's last line
+    let ly = !card.subtitle ? y : besideSubtitle ? y - 2 : y + 18 * subtitleLines.length + (lines.length ? (beside ? LEGEND_ROW_GAP : HEADER_LEGEND_GAP) : 0);
     for (const line of lines) {
-      // Each line is laid out from the right edge leftward (a one-line legend keeps the same coordinates and order as before)
-      let lx = cx0 + cw - ip;
-      for (const { it, label, tw } of [...line].reverse()) {
-        lx -= tw;
-        parts.push(`<text x="${lx}" y="${ly + 12}" font-size="11.5" fill="${T.muted}">${esc(label)}</text>`);
-        lx -= 15;
+      // "beside" lines end at the right edge; the default starts each line at the left edge, in reading order
+      let lx = beside ? cx0 + cw - ip - lineW(line) : cx0 + ip;
+      for (const { it, label, mw, w } of line) {
         // Only token names ("accent") become theme colors (so a name like "constructor" cannot pull out an object property). Mixed colors ("mix:ratio") match the chart marks.
         // This painter uses no CSS variables, so legendFill returns the same theme color as raw
         const col = esc(legendFill(paint, it.color));
-        if (it.shape === "line" || it.shape === "dash") parts.push(`<line x1="${lx - 2}" x2="${lx + 11}" y1="${ly + 8}" y2="${ly + 8}" stroke="${col}" stroke-width="2"${it.shape === "dash" ? ' stroke-dasharray="3 2"' : ""}/><circle cx="${lx + 4.5}" cy="${ly + 8}" r="2.2" fill="${col}"/>`);
+        const cy = ly + LEGEND_LINE / 2;
+        if (it.shape === "line" || it.shape === "dash") parts.push(`<line x1="${lx + 1}" x2="${lx + mw - 1}" y1="${cy}" y2="${cy}" stroke="${col}" stroke-width="2" stroke-linecap="round"${it.shape === "dash" ? ' stroke-dasharray="4 2.5"' : ""}/>${it.shape === "line" ? `<circle cx="${lx + mw / 2}" cy="${cy}" r="3" fill="${col}"/>` : ""}`);
         // A circle rounds its corners up to the full radius, as in the browser card legend
-        else parts.push(`<rect x="${lx}" y="${ly + 3.5}" width="9" height="9" rx="${it.shape === "circle" ? 4.5 : 2.5}" fill="${col}"${it.color === "neutral" || !it.color ? ` stroke="${T.line2}"` : ""}/>`);
-        lx -= 12;
+        else {
+          const box = `<rect x="${lx}" y="${cy - LEGEND_MARK / 2}" width="${LEGEND_MARK}" height="${LEGEND_MARK}" rx="${it.shape === "circle" ? LEGEND_MARK / 2 : 2}"`;
+          // A hatched series: the chart's stripes on its mark too. The mask is the one the chart svg carries for its hatched marks.
+          // A hollow one: its faint face (hollowFace), any stripes in its text colour, then the line along its top (hollowEdge), the box cut to a 2.5px band, as in the browser legend
+          parts.push(
+            `${box} fill="${it.hollow ? esc(hollowFace(paint, it.color === "accent")) : col}"${!it.hollow && (it.color === "neutral" || !it.color) ? ` stroke="${T.line2}"` : ""}/>${it.hatch ? `${box} fill="${esc(it.hollow ? T.ink : legendHatchInk(paint, it.color))}" fill-opacity="${HATCH_OPACITY}" mask="url(#ztd-hatch)"/>` : ""}${it.hollow ? `<svg x="${lx}" y="${cy - LEGEND_MARK / 2}" width="${LEGEND_MARK}" height="2.5" overflow="hidden"><rect width="${LEGEND_MARK}" height="${LEGEND_MARK}" rx="${it.shape === "circle" ? LEGEND_MARK / 2 : 2}" fill="${esc(legendHollowEdge(paint, it.color))}"/></svg>` : ""}`,
+          );
+        }
+        parts.push(`<text x="${lx + mw + LEGEND_MARK_GAP}" y="${cy + 4.5}" font-size="${LEGEND_FONT}" fill="${T.muted}">${esc(label)}</text>`);
+        lx += w + LEGEND_GAP;
       }
-      ly += 18;
+      ly += step;
     }
     // 8px below the last legend line (the subtitle line when there is no legend)
-    y = ly + 8;
+    y = ly + (lines.length ? 8 - LEGEND_ROW_GAP : 8);
   }
   y += 6;
   const chartY = y;
@@ -355,7 +421,9 @@ export function renderSpecToHTML(spec: ChartSpec, opts: HTMLOptions = {}): strin
   const locale = specLocale(spec, opts.locale);
   const lang = langOf(locale);
   assertValid(spec, lang);
-  const theme = resolveThemeInput((opts.theme ?? (spec.theme as never)) || "dark");
+  const theme = specTheme(spec, opts);
+  // The look is already in the theme, so the chart below does not apply it a second time
+  if (spec.look) spec = { ...spec, look: undefined };
   const W = capChartSize(Math.max(240, Math.round(opts.width ?? 720)));
   const optH = capChartSize(opts.height);
   const withCard = opts.frame ?? true;
@@ -414,6 +482,7 @@ ${script}
 export { registerMap, registeredMaps, mapExportName } from "../geo/registry";
 export { specMapName } from "../geo/spec";
 export { validateSpec } from "../spec/validate";
+export { lookTheme, withSurface, type Look } from "../theme/look";
 export { resolveDef } from "../charts/Chart";
 export { langOf, plural, type ChartLang } from "../core/i18n";
 export { DEFAULT_LOCALE } from "../core/format";

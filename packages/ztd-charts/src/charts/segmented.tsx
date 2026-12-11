@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { ChartFrame, Txt } from "../core/ChartFrame";
 import { roundRectPath } from "../core/geometry";
+import { onDots } from "../core/hatchMark";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { categorical, type Swatch } from "../core/palette";
@@ -120,11 +121,15 @@ export function SegmentedBar<T = Row>(props: SegmentedBarProps<T>) {
           <g key={it.key} className="ztd-mark" opacity={it.exiting ? 0.4 : c.dim(k)} onPointerEnter={(e) => c.setActive(k, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(k)} style={{ cursor: props.onClick ? "pointer" : undefined }}>
             <path d={roundRectPath(x, top, w, barH, Math.min(r, w / 2))} fill={q.sw.fill} />
             {c.active === k && c.via === "keyboard" ? <path d={roundRectPath(x - 2, top - 2, w + 4, barH + 4, Math.min(r + 2, w / 2 + 2))} fill="none" stroke={p.paint("ink")} strokeWidth={2} /> : null}
-            {fits ? (
-              <Txt x={x + 8} y={top + barH / 2} size={11} weight={700} fill={q.sw.text} opacity={m.fade(k * stg + 300, 240)}>
-                {q.pct}
-              </Txt>
-            ) : null}
+            {fits
+              ? onDots(
+                  p.theme,
+                  q.sw.fill,
+                  <Txt x={x + 8} y={top + barH / 2} size={11} weight={700} fill={q.sw.text} opacity={m.fade(k * stg + 300, 240)}>
+                    {q.pct}
+                  </Txt>,
+                )
+              : null}
           </g>
         );
       })}
