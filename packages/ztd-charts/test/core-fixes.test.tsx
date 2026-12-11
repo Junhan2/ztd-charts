@@ -1,8 +1,13 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import type { KeyboardEvent, ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { autoLegend, Chart } from "../src/charts/Chart";
 import { BarChart } from "../src/charts/bar";
+import { LineChart } from "../src/charts/line";
+import { PieChart } from "../src/charts/pie";
+import { GaugeChart } from "../src/charts/radial";
+import { SlopeChart } from "../src/charts/slope";
 import { ChartCard, Legend } from "../src/components/ChartCard";
 import { StatCard } from "../src/components/StatCard";
 import { AxisPill, GridY, tickLabels, yAxisWidth } from "../src/core/axis";
@@ -13,7 +18,7 @@ import { MotionEngine } from "../src/core/motion";
 import { fitDomain, fitLogDomain, logTicks, niceStep, scaleLinear, scaleLog, timeTicks } from "../src/core/scale";
 import { prepSeries } from "../src/core/series";
 import { truncate } from "../src/core/text";
-import type { ChartCtx } from "../src/core/useChart";
+import { FIELD_PROPS, type ChartCtx } from "../src/core/useChart";
 import type { ChartEvent } from "../src/core/types";
 import { CHARTS } from "../src/spec";
 import { makePainter } from "../src/theme/context";
@@ -146,6 +151,29 @@ describe("ChartFrame hidden text and description", () => {
   it("a description given directly is still used with no data", () => {
     const html = renderToStaticMarkup(<BarChart data={[]} x="x" y="y" width={400} animate={false} description="Quarterly revenue" />);
     expect(html).toMatch(/<desc id="[^"]+">Quarterly revenue<\/desc>/);
+  });
+});
+
+describe("empty state on screen", () => {
+  const texts = (html: string) => [...html.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+
+  it("a chart with no items shows the empty text in place of its axes, so no tick labels", () => {
+    for (const [locale, text] of [["en-US", "No data."], ["ko", "데이터가 없어요."]] as const) {
+      expect(texts(renderToStaticMarkup(<Chart spec={{ type: "line", data: [], encoding: { x: "month", y: "v" } }} width={480} animate={false} locale={locale} />))).toEqual([text]);
+      expect(texts(renderToStaticMarkup(<BarChart data={[]} x="k" y="v" width={480} animate={false} locale={locale} />))).toEqual([text]);
+    }
+  });
+
+  it("a pie whose values are all 0 draws an empty ring with the empty text", () => {
+    const html = renderToStaticMarkup(<PieChart data={[{ label: "A", value: 0 }, { label: "B", value: 0 }]} width={480} animate={false} />);
+    expect(texts(html)).toEqual(["No data."]);
+    expect(html).toMatch(/<circle [^>]*fill="none"/);
+  });
+
+  it("bars whose values are all 0 are still items: they keep their axis and show no empty text", () => {
+    const t = texts(renderToStaticMarkup(<BarChart data={[{ k: "A", v: 0 }, { k: "B", v: 0 }]} x="k" y="v" width={480} animate={false} />));
+    expect(t).toEqual(expect.arrayContaining(["A", "B"]));
+    expect(t).not.toContain("No data.");
   });
 });
 
@@ -531,7 +559,8 @@ describe("pie other grouping and outside labels (pie)", () => {
   });
 
   it("other keeps the n largest slices and groups the rest into Other, which is never highlighted (the card legend too)", () => {
-    const spec = { type: "pie", data: many, encoding: { label: "k", value: "v" }, options: { other: 6 }, card: { legend: "auto" as const } };
+    // labelMode "percent": a pie with the default ("auto") names its slices itself and gets no card legend
+    const spec = { type: "pie", data: many, encoding: { label: "k", value: "v" }, options: { other: 6, labelMode: "percent" }, card: { legend: "auto" as const } };
     const legend = autoLegend(spec, many, "ko");
     expect(legend.map((l) => l.label)).toEqual(["채널 1", "채널 2", "채널 3", "채널 4", "채널 5", "채널 6", "기타 34개"]);
     expect(legend[0].color).toBe("accent");
@@ -575,5 +604,65 @@ describe("pie other grouping and outside labels (pie)", () => {
   it("produces no NaN with an Infinity slice", () => {
     const html = renderToStaticMarkup(<Chart spec={{ type: "pie", data: [{ label: "a", value: 3 }, { label: "b", value: Infinity }, { label: "c", value: 2 }] }} width={400} animate={false} />);
     expect(html).not.toContain("NaN");
+  });
+});
+
+describe("field names missing from the data (development builds)", () => {
+  /** The console warnings while draw runs */
+  const warnings = (draw: () => void) => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      draw();
+      return spy.mock.calls.map((c) => String(c[0]));
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("names each typo once with the nearest field (the expert review's empty scene gives exactly 2)", () => {
+    const rows = ["2025-01", "2025-02", "2025-03"].map((m, i) => ({ month: m, mau: 10 + i }));
+    const scene = () => {
+      renderToStaticMarkup(<LineChart data={[]} x="month" y="v" width={480} animate={false} />);
+      renderToStaticMarkup(<BarChart data={[]} x="k" y="v" width={480} animate={false} />);
+      renderToStaticMarkup(<PieChart data={[{ l: "A", v: 0 }, { l: "B", v: 0 }]} label="l" value="v" width={480} animate={false} />);
+      renderToStaticMarkup(<LineChart data={rows} x="mnth" y="mau" width={480} animate={false} />);
+      renderToStaticMarkup(<LineChart data={rows} x="month" y="maus" width={480} animate={false} />);
+    };
+    expect(warnings(scene)).toEqual(['ztd-charts: the x field "mnth" is not in the data. Did you mean "month"? Fields: month, mau', 'ztd-charts: the y field "maus" is not in the data. Did you mean "mau"? Fields: month, mau']);
+    // Drawn again, the same typos stay quiet
+    expect(warnings(scene)).toEqual([]);
+  });
+
+  it("stays quiet in production builds, and for the gauge label and slope periods, which are text", () => {
+    const prev = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(warnings(() => renderToStaticMarkup(<LineChart data={[{ day: "a", n: 1 }]} x="dy" y="n" width={480} animate={false} />))).toEqual([]);
+    } finally {
+      process.env.NODE_ENV = prev;
+    }
+    const slope = [{ team: "a", year: "2024", score: 1 }, { team: "a", year: "2025", score: 2 }];
+    expect(
+      warnings(() => {
+        renderToStaticMarkup(<GaugeChart data={[{ value: 72 }]} label="Revenue" width={480} animate={false} />);
+        renderToStaticMarkup(<SlopeChart data={slope} label="team" x="year" value="score" start="2024" end="2025" width={480} animate={false} />);
+      }),
+    ).toEqual([]);
+  });
+
+  it("reads the first 200 rows like validateSpec, so a field that starts after row 20 is not reported", () => {
+    const rows = Array.from({ length: 30 }, (_, i) => ({ m: i, v: i, ...(i >= 24 ? { lo: i - 1, hi: i + 1 } : {}) }));
+    expect(warnings(() => renderToStaticMarkup(<LineChart data={rows} x="m" y="v" lower="lo" upper="hi" width={480} animate={false} />))).toEqual([]);
+  });
+
+  it("covers every prop typed as a field accessor, and each chart lists its same-named text props in notFields", () => {
+    const dir = new URL("../src/charts/", import.meta.url);
+    const files = readdirSync(dir).map((f) => readFileSync(new URL(f, dir), "utf8"));
+    const accessors = new Set(files.flatMap((s) => [...s.matchAll(/\b(\w+)\??: (?:readonly )?\(?Accessor</g)].map((m) => m[1])));
+    expect([...accessors].sort()).toEqual([...FIELD_PROPS].sort());
+    for (const s of files) {
+      const props = [...s.matchAll(/export interface \w+Props\b[^{]*\{([\s\S]*?)\n\}/g)].flatMap((m) => [...m[1].matchAll(/^\s+(\w+)\?: (?:string|ReactNode)\b/gm)].map((p) => p[1]));
+      for (const p of props.filter((q) => accessors.has(q))) expect(s).toMatch(new RegExp(`notFields: \\[[^\\]]*"${p}"`));
+    }
   });
 });

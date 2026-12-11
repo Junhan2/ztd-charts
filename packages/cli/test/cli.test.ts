@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -80,7 +80,7 @@ afterAll(() => server?.close());
 
 describe("ztd-charts CLI", () => {
   it("--version, help (English by default, Korean with --locale ko)", async () => {
-    expect((await run("--version")).out.trim()).toBe("0.13.1");
+    expect((await run("--version")).out.trim()).toBe("0.14.0");
     expect((await run("help")).out).toContain("ztd-charts render");
     expect((await run("help")).out).toContain("--locale <code>");
     expect((await run("--locale", "ko", "help")).out).toContain("사용법");
@@ -145,6 +145,13 @@ describe("ztd-charts CLI", () => {
     expect((await run("validate", "bad.json", "--locale", "ko")).out).toContain('"a"인가요?');
     const j = JSON.parse((await run("validate", "bad.json", "--json")).out);
     expect(j.errors[0].code).toBe("field_not_found");
+  });
+  it('validate - reads the spec from standard input ("-" in place of the file)', () => {
+    const viaStdin = (input: string) => spawnSync("node", [CLI, "validate", "-"], { cwd: dir, input, encoding: "utf8" });
+    expect(viaStdin(readFileSync(join(dir, "donut.json"), "utf8")).status).toBe(0);
+    const bad = viaStdin(readFileSync(join(dir, "bad.json"), "utf8"));
+    expect(bad.status).toBe(1);
+    expect(bad.stdout).toContain('Did you mean "a"?');
   });
   it("render: svg, png, html, interactive html", async () => {
     await run("render", "donut.json", "--out", "d.svg");

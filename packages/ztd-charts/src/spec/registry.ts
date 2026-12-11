@@ -33,14 +33,21 @@ const DAY_FIRST = op("dayFirst", "boolean", 'Reads dates such as "05/03/2024", w
 const OTHER = op("other", "number", 'Keep the n largest slices and group the rest into one "Other" slice. The Other slice is never highlighted', { min: 1 });
 const AGGREGATE = op("aggregate", "enum", 'How rows with the same x (and series) combine: "sum" adds them, "mean" averages, "last" keeps the last row, "count" counts rows', { enum: ["sum", "mean", "last", "count"], default: "sum" });
 const BRUSH = op("brush", "any", 'Drag to select a range. true shows the change and the high and low, "zoom" zooms into the range (keyboard: Shift+arrows, Enter)', { default: false });
+/** Slices to hatch (pie, donut) */
+const HATCH_SLICES = op("hatch", "array", 'Slices to draw with diagonal stripes, to set them apart: an estimate, a share that is not final. Slice names, "last" for the last slice, or "auto" for the slices whose names mark an estimate ("2025E", "Other (est.)", "Forecast"). The legend mark carries the stripes too. For example ["Other"] or ["auto"]', { items: "string" });
+/** What the stripes mean, as a legend line (pie, donut, bar, area) */
+const HATCH_LABEL = op("hatchLabel", "string", 'What the stripes mean, in a word or two ("Estimate"). The card legend gets one more line, a striped mark with this text, when something is hatched. Without it, "auto" writes that line itself when it picks a forecast range ("Forecast") or categories and slices whose names mark an estimate ("Estimate"); "" leaves the line out. A card with no legend set shows that line alone, and with it card.legend "toggle" is a plain legend');
 /** Series to hide (line, area, bar, scatter) */
 const HIDDEN = op("hidden", "array", 'Series to hide. Colors stay as if every series were shown. With card.legend "toggle", viewers can show them again', { items: "string" });
+/** A limit on the value axis and the word on its line's label (bar, box) */
+const LIMIT = op("limit", "number", "A limit on the value axis: a dashed line, the part of each mark past it in the secondary accent, and each item's distance from it");
+const LIMIT_LABEL = op("limitLabel", "string", 'Word before the limit value on the line\'s label. Default "Limit"');
 /** Log y axis (line, scatter, bubble). Area and bar have none, because their length from 0 is the value */
 const Y_SCALE = op("yScale", "enum", 'y axis scale. "log" spaces 1, 10, 100 and 1,000 evenly, so values spread over 1,000 times or more stay readable. Values at or below 0 are left out', { enum: ["linear", "log"], default: "linear" });
 
 /** Kinds of options.annotations items. The compiler checks that they match the chart-side Annotation type (core/annotations.tsx) */
-export const ANNOTATION_TYPES = ["band", "line", "event", "forecast", "trend", "weekends"] as const satisfies readonly Annotation["type"][];
-const ANNOTATIONS = op("annotations", "annotations", "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading. [{ type, x, y, from, label }]");
+export const ANNOTATION_TYPES = ["band", "line", "event", "forecast", "trend", "weekends", "note"] as const satisfies readonly Annotation["type"][];
+const ANNOTATIONS = op("annotations", "annotations", "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading, and a note (a short remark tied to one point). [{ type, x, y, from, label }]");
 /** Range band options (line, area). The band is turned on with encoding.lower and encoding.upper. Kept one by one, because spreading them from an array would keep them in the bundle */
 const BAND_FROM = op("bandFrom", "enum", 'Where the range band starts. "forecast" starts it at the forecast annotation', { enum: ["start", "forecast"], default: "start" });
 const OUTSIDE = op("outside", "boolean", "Mark points outside the range band and count them in the description", { default: false });
@@ -50,6 +57,7 @@ const CONNECT_NULLS = op("connectNulls", "boolean", "Join the line across missin
 const COLOR_REVERSE = op("colorReverse", "boolean", "Darkest color for the smallest value, for rankings where 1st should stand out. The default highlight moves to the smallest value too", { default: false });
 const COLOR_CENTER = op("colorCenter", "number", "Value that gets the lightest color. Values above take the accent color and values below take gray, so gains and losses split there (for example 0)");
 const COLOR_STEPS = op("colorSteps", "number", "Color in this many steps instead of a smooth scale. The heatmap legend shows each step", { min: 2, max: 12 });
+const COLOR_SCALE = op("colorScale", "enum", '"heat" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). "accent" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec', { enum: ["accent", "heat"], default: "accent" });
 /** Colors the highlighted series above and below a baseline value (line, area) */
 const SIGN = [
   op("signColors", "boolean", "Colors the highlighted series differently above and below baseline (profit and loss)", { default: false }),
@@ -72,7 +80,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "2 to 4 items that add up to 100%",
     avoidWhen: "More than 4 items, or values close to each other (bars are more accurate)",
     why: "Only the highlighted slice (the largest by default) gets the accent color and the rest stay neutral, so one share carries the message.",
-    options: [op("colorMode", "enum", "A gray step per item (categorical) or color only the highlight (emphasis)", { enum: ["categorical", "emphasis"], default: "categorical" }), op("sort", "boolean", "Sort largest first", { default: false }), op("startAngle", "number", "Start angle in degrees. 0 is 12 o'clock", { default: 0 }), op("labelMode", "enum", "What slice labels show", { enum: ["percent", "value", "label", "none"], default: "percent" }), OTHER],
+    options: [op("colorMode", "enum", "A gray step per item (categorical) or color only the highlight (emphasis)", { enum: ["categorical", "emphasis"], default: "categorical" }), op("sort", "boolean", "Sort largest first", { default: false }), op("startAngle", "number", "Start angle in degrees. 0 is 12 o'clock", { default: 0 }), op("labelMode", "enum", 'What slice labels show. "auto" writes each name with its share when all of them fit, otherwise shares plus a legend', { enum: ["auto", "percent", "value", "label", "none"], default: "auto" }), OTHER, HATCH_SLICES, HATCH_LABEL],
     example: { data: S.pieSample, encoding: { label: "device", value: "sales" }, options: { highlight: "Mobile" }, card: { subtitle: "Sales share by device", takeaway: "Mobile makes 72% of sales", legend: "auto" } },
   },
   {
@@ -83,7 +91,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "The total matters as much as the shares",
     avoidWhen: "More than 6 items",
     why: "The center number counts up as the chart enters, so the total reads first.",
-    options: [op("innerRadius", "number", "Inner radius ratio", { default: 0.62, min: 0.2, max: 0.9 }), op("centerValue", "any", 'Number in the center: "total" | "highlight" | a number | null (none)', { default: "total" }), op("centerLabel", "string", "Caption under the center number"), op("legend", "enum", "Legend position", { enum: ["auto", "right", "bottom", "none"], default: "auto" }), op("sort", "boolean", "Sort largest first", { default: false }), OTHER],
+    options: [op("innerRadius", "number", "Inner radius ratio", { default: 0.62, min: 0.2, max: 0.9 }), op("sweep", "number", "Ring length in degrees: 360 for a full ring, 180 for a half ring", { default: 360, min: 180, max: 360 }), op("centerValue", "any", 'Number in the center: "total" | "highlight" | a number | null (none)', { default: "total" }), op("centerLabel", "string", "Caption under the center number"), op("legend", "enum", "Legend position", { enum: ["auto", "right", "bottom", "none"], default: "auto" }), op("sort", "boolean", "Sort largest first", { default: false }), OTHER, HATCH_SLICES, HATCH_LABEL],
     example: { data: S.donutSample, encoding: { label: "type", value: "count" }, options: { centerLabel: "Conversions" }, card: { subtitle: "Share by conversion type", takeaway: "Purchases are over half" } },
   },
   {
@@ -180,7 +188,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "Finding patterns such as orders by weekday × hour",
     avoidWhen: "Exact value comparison matters",
     why: "Uses shades of one accent color, so it follows the theme. With many cells it switches to canvas, so even 10k cells stay fast.",
-    options: [op("showValues", "any", 'Numbers in cells. "auto" shows them when they fit', { default: "auto" }), op("legend", "boolean", "Show the color legend", { default: true }), op("legendLabels", "array", "Names at both ends of the legend", { items: "string" }), op("canvasThreshold", "number", "Cell count that switches to canvas", { default: 2500 }), COLOR_REVERSE, COLOR_CENTER, COLOR_STEPS],
+    options: [op("showValues", "any", 'Numbers in cells. "auto" shows them when they fit', { default: "auto" }), op("legend", "boolean", "Show the color legend", { default: true }), op("legendLabels", "array", "Names at both ends of the legend", { items: "string" }), op("canvasThreshold", "number", "Cell count that switches to canvas", { default: 2500 }), COLOR_REVERSE, COLOR_CENTER, COLOR_STEPS, COLOR_SCALE],
     example: { data: S.heatmapSample, encoding: { x: "hour", y: "day", value: "orders" }, card: { subtitle: "Orders by weekday × hour", takeaway: "Friday nights are the busiest" } },
     canvasAbove: 2500,
     scalable: true,
@@ -229,7 +237,8 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "Seeing how each channel's traffic changes within the total",
     avoidWhen: "The exact value of each series matters",
     why: "Areas rise from the baseline as the chart enters, which shows the stacking at a glance.",
-    options: [op("stack", "enum", "Stacking mode", { enum: ["none", "stacked", "percent"] }), CURVE, XTYPE, DAY_FIRST, AGGREGATE, op("zero", "boolean", "Include 0 on the y axis", { default: true }), op("endLabels", "boolean", "Series name tags at the right end"), op("yDomain", "array", "Fixed y range", { items: "number" }), op("maxPoints", "number", "Above this many points, LTTB downsamples the line; stacked areas average each bucket instead"), BRUSH, ANNOTATIONS, ...SIGN.map((o) => (o.name === "signColors" ? { ...o, description: `${o.description}. Only with stack "none"` } : o)), BAND_FROM, OUTSIDE, CONNECT_NULLS, HIDDEN],
+    options: [op("stack", "enum", "Stacking mode", { enum: ["none", "stacked", "percent"] }), CURVE, XTYPE, DAY_FIRST, AGGREGATE, op("zero", "boolean", "Include 0 on the y axis", { default: true }), op("endLabels", "boolean", "Series name tags at the right end"), op("yDomain", "array", "Fixed y range", { items: "number" }), op("maxPoints", "number", "Above this many points, LTTB downsamples the line; stacked areas average each bucket instead"), BRUSH, ANNOTATIONS, ...SIGN.map((o) => (o.name === "signColors" ? { ...o, description: `${o.description}. Only with stack "none"` } : o)), BAND_FROM, OUTSIDE, CONNECT_NULLS, HIDDEN,
+      op("hatch", "array", 'Series to draw with diagonal stripes, to set them apart: an estimate, a plan. Series names. The legend mark carries the stripes too. "forecast" keeps the stripes to the range of a forecast annotation, on the named series or on every series when none is named. "auto" lets the chart choose: that range when there is a forecast annotation, otherwise the series whose names mark an estimate ("Forecast", "2025E"). For example ["Plan"], ["forecast"] or ["auto"]', { items: "string" }), HATCH_LABEL],
     example: { data: S.areaSample, encoding: { x: "month", y: "visits", series: "channel" }, options: { highlight: "Social" }, card: { subtitle: "Monthly visits by channel (thousands)", takeaway: "Social's share grows the fastest", legend: "auto" } },
     scalable: true,
   },
@@ -255,12 +264,19 @@ const ENTRIES: ChartEntry[] = [
     options: [
       op("layout", "enum", 'How series are arranged. "diverging" stacks the negative series left of a zero line and the rest right of it, for Likert surveys, agree and disagree splits and population pyramids', { enum: ["grouped", "stacked", "percent", "diverging"], default: "grouped" }),
       op("orientation", "enum", 'Direction. Horizontal by default with layout "diverging"', { enum: ["vertical", "horizontal"], default: "vertical" }),
-      op("sort", "any", `true sorts by value (single series). With layout "diverging", "positive" or "negative" sorts rows by that side's total, largest first`, { default: false }),
+      op("sort", "any", `true sorts largest first: by value with one series, by the row total with several, and by the first series when every row is drawn to one length (100% bars). With layout "diverging", "positive" or "negative" sorts rows by that side's total, largest first`, { default: false }),
       op("negative", "array", 'Layout "diverging": series drawn left of zero (below when vertical), from the zero line outward. A y field name for wide data or a series value for long data. Other series go right in data order, and values that are already negative stay left. For example ["Disagree", "Strongly disagree"]', { items: "string" }),
       op("neutral", "string", 'Layout "diverging": one series split in half across the zero line, such as "Neutral"'),
       op("percent", "boolean", `Layout "diverging": each segment is its share of the row's total of absolute values`, { default: false }),
       op("centerLabels", "boolean", 'Layout "diverging" with horizontal bars and no neutral series: row names in a column at the zero line instead of on the left, as in a population pyramid. A unit is the same length on both sides', { default: false }),
-      AGGREGATE, op("annotations", "annotations", "Notes drawn on vertical bars: target band, period, reference line, event, forecast (later bars turn pale with a dashed outline), trend line. [{ type, x, y, from, label }]"), HIDDEN],
+      AGGREGATE, op("annotations", "annotations", "Notes drawn on vertical bars: target band, period, reference line, event, forecast (later bars turn pale with a dashed outline), trend line, and a note (a short remark tied to one bar). [{ type, x, y, from, label }]"), HIDDEN,
+      op("hatch", "array", 'Names to draw with diagonal stripes, to set a part apart: an estimate, a month still being counted, a plan. A category name hatches that bar ("last" is the last category, whatever its name, and "forecast" the bars in the range of a forecast annotation), a series name that series (and its legend mark), and both together only the segment where they meet. "auto" lets the chart choose: the forecast range when there is a forecast annotation, otherwise the names that mark an estimate themselves ("2025E", "Q4 (est.)", "Forecast"). For example ["Q4"], ["last"], ["forecast"], ["Plan"], ["Q4", "Overseas"] or ["auto"]', { items: "string" }), HATCH_LABEL,
+      op("hollow", "array", 'Names to draw hollow, the way plans and targets are marked next to filled actuals: a faint face with a line at the value end in the text colour (a highlighted bar keeps its accent). A category name hollows that bar, a series name that series (and its legend mark), and both together only the segment where they meet. "auto" picks the names that say they are a plan: a category or series named just plan, target or budget, or a period followed by one ("2026 plan", "FY26 budget", "Q4 target"), categories first; "last" is only a name here. Stripes (hatch) can sit on a hollow bar. For example ["2026 plan"], ["Target"] or ["auto"]', { items: "string" }),
+      op("hollowLabel", "string", 'What the hollow marks mean, in a word or two ("Plan"). The card legend gets one more line, a hollow mark with this text, when something is drawn hollow. Without it, "auto" writes that line itself when it picks categories by their names: the word they end with in the chart\'s language ("Plan", "Target", "Budget", and "Plan" when they mix; a series it picks whole has a hollow legend mark of its own); "" leaves the line out. A card with no legend set shows that line alone, and with it card.legend "toggle" is a plain legend'),
+      op("overlap", "enum", 'Plan and actual in one place on grouped bars, so each actual reads against its plan: "inside" draws the actual as a bar half as wide inside the plan, "line" keeps the actual bar and marks the plan with a line across it (a bullet graph\'s target). The plan is the one series drawn hollow (without a hollow option, the series named plan, target or budget, as hollow "auto" picks it), paired with the first other series; other series keep their place', { enum: ["inside", "line"] }),
+      LIMIT,
+      LIMIT_LABEL,
+    ],
     example: { data: S.barSample, encoding: { x: "quarter", y: "revenue", series: "team" }, options: { layout: "stacked", highlight: "Overseas" }, card: { subtitle: "Revenue by quarter (100M KRW)", takeaway: "Overseas grows its share every quarter", legend: "auto" } },
   },
   {
@@ -327,7 +343,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "The gap is the story, such as before and after an improvement by region",
     avoidWhen: "There is only one value",
     why: "Less ink than two bars, and the difference itself shows as line length.",
-    options: [op("labels", "array", "Legend names [before, after]", { items: "string" }), op("sort", "boolean", "Sort by the after value", { default: true }), op("zero", "boolean", "Include 0 on the axis", { default: false })],
+    options: [op("labels", "array", "Legend names [before, after]", { items: "string" }), op("sort", "boolean", "Sort by the after value", { default: true }), op("zero", "boolean", "Include 0 on the axis", { default: false }), op("arrow", "boolean", "Draw each row as an arrow from the start value to the end value, in place of two dots", { default: false })],
     example: { data: S.dumbbellSample, encoding: { label: "region", start: "before", end: "after" }, options: { labels: ["2024", "2025"], unit: "%" }, card: { subtitle: "Purchase conversion rate by region (%)", takeaway: "Seoul rose the most" } },
   },
   {
@@ -349,7 +365,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "Seeing each user's value, group by group",
     avoidWhen: "Thousands of dots that overlap (use violin or ridgeline)",
     why: "Shows the individual values an average hides, with each group's median marked.",
-    options: [op("radius", "number", "Dot radius"), op("showMedian", "boolean", "Show the median of each group", { default: true }), op("canvasThreshold", "number", "Dot count that switches to canvas", { default: 2000 })],
+    options: [op("radius", "number", "Dot radius"), op("showMedian", "boolean", "Show the median of each group", { default: true }), op("canvasThreshold", "number", "Dot count that switches to canvas", { default: 2000 }), op("layout", "enum", '"swarm" spreads the dots so none overlap; "strip" puts every dot of a group on one line, see-through, so crowded values read darker', { enum: ["swarm", "strip"], default: "swarm" })],
     example: { data: S.beeswarmSample, encoding: { value: "minutes", group: "plan", label: "id" }, options: { unit: " min" }, card: { subtitle: "Daily usage time by plan (min)", takeaway: "The Pro plan also spreads the widest" } },
     canvasAbove: 2000,
     scalable: true,
@@ -395,7 +411,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "The rhythm of daily activity, such as commits or orders",
     avoidWhen: "The period is shorter than a month",
     why: "One square per day, filled week by week from left to right, with one row per year for multiple years.",
-    options: [op("weekStart", "number", "First day of the week (0 Sunday, 1 Monday)", { default: 0, min: 0, max: 1 }), op("gap", "number", "Gap between cells (px)", { default: 2.5 }), op("canvasThreshold", "number", "Day count that switches to canvas", { default: 4000 }), DAY_FIRST, COLOR_REVERSE, COLOR_CENTER, COLOR_STEPS],
+    options: [op("weekStart", "number", "First day of the week (0 Sunday, 1 Monday)", { default: 0, min: 0, max: 1 }), op("gap", "number", "Gap between cells (px)", { default: 2.5 }), op("canvasThreshold", "number", "Day count that switches to canvas", { default: 4000 }), DAY_FIRST, COLOR_REVERSE, COLOR_CENTER, COLOR_STEPS, COLOR_SCALE],
     example: { data: S.calendarSample, encoding: { date: "date", value: "commits" }, card: { subtitle: "Daily commits in 2025", takeaway: "Weekends are quiet" } },
     canvasAbove: 4000,
     scalable: true,
@@ -419,7 +435,7 @@ const ENTRIES: ChartEntry[] = [
     useWhen: "Distribution and outliers together, such as response time by API",
     avoidWhen: "The audience is not used to quartiles (a beeswarm is easier)",
     why: "The variant option picks box, violin, both or raincloud (half density curve, thin box and every sample as a dot). Shapes spread up and down from the median as the chart enters.",
-    options: [op("variant", "enum", "Shape", { enum: ["box", "violin", "both", "raincloud"], default: "box" }), op("outliers", "boolean", "Show outlier dots. Raincloud ignores it, since its dots show every sample", { default: true }), op("zero", "boolean", "Include 0 on the axis", { default: false }), op("whiskers", "array", "Whisker ends as percentiles [low, high], such as [5, 95]. Without it, whiskers reach the farthest values within 1.5 × IQR", { items: "number", length: 2, min: 0, max: 100 })],
+    options: [op("variant", "enum", "Shape", { enum: ["box", "violin", "both", "raincloud"], default: "box" }), op("outliers", "boolean", "Show outlier dots. Raincloud ignores it, since its dots show every sample", { default: true }), op("zero", "boolean", "Include 0 on the axis", { default: false }), op("whiskers", "array", "Whisker ends as percentiles [low, high], such as [5, 95]. Without it, whiskers reach the farthest values within 1.5 × IQR", { items: "number", length: 2, min: 0, max: 100 }), LIMIT, LIMIT_LABEL],
     example: { data: S.boxSample, encoding: { group: "api", value: "ms" }, options: { unit: "ms", variant: "box" }, card: { subtitle: "Response time by API (ms)", takeaway: "The payment API is the slowest" } },
   },
   {
@@ -547,6 +563,7 @@ const ENTRIES: ChartEntry[] = [
       op("legendLabels", "array", "Names at both ends of the legend", { items: "string" }),
       COLOR_REVERSE,
       op("colorSteps", "number", "Number of color steps. The legend shows each step", { default: 5, min: 2, max: 12 }),
+      COLOR_SCALE,
       op("labels", "enum", 'Language of region names on the Korean grids: on tiles, in the tooltip, the screen reader sentence and the table. "auto" uses the Korean short names when a matched region value in the data contains Hangul, otherwise the locale\'s language. Numbers and other text follow locale, and custom grids keep their own labels', { enum: ["auto", "ko", "en"], default: "auto" }),
     ],
     example: { data: S.tileMapUsSample, encoding: { region: "state", value: "rate" }, options: { unit: "%" }, card: { subtitle: "Addresses with next-day delivery, by state (%)", takeaway: "DC leads at 97%" } },
@@ -569,6 +586,7 @@ const ENTRIES: ChartEntry[] = [
       COLOR_REVERSE,
       COLOR_CENTER,
       op("colorSteps", "number", "Number of color steps. The legend shows each step, and hovering a step leaves only its regions", { default: 5, min: 2, max: 12 }),
+      COLOR_SCALE,
       op("ranking", "any", 'Ranked list of the highest and lowest regions beside the map. "auto" shows it when the chart is at least 600px wide', { default: "auto" }),
       op("labels", "enum", 'Language of region names on the Korean map. "auto" uses Korean names when a matched region value contains Hangul, otherwise the locale\'s language', { enum: ["auto", "ko", "en"], default: "auto" }),
     ],
@@ -650,16 +668,17 @@ const ENTRIES: ChartEntry[] = [
     group: "map",
     summary: "One circle per place on a pale map, its area proportional to the value",
     useWhen: "Amounts that sit at a point, such as users per city, revenue per store or traffic per data centre, where absolute sizes should compare directly",
-    avoidWhen: "The value is a rate across a whole region (use choropleth), or the places are so many and so close that circles cover each other (aggregate first)",
+    avoidWhen: 'The value is a rate across a whole region (use choropleth), or the places are so many and so close that circles cover each other (aggregate first, or draw thin spikes with shape "spike")',
     why: "Circle area follows the value (square-root radius with a floor and a cap), so a big region does not make a small amount look heavy as on a choropleth. Smaller circles sit above larger ones so none hides, the largest gets the accent color, and a compact size legend gives two or three reference circles. Places come from longitude and latitude, or from a region name of the map (a country, a state) when there are no coordinates. No city list ships, so cities need coordinates.",
     options: [
       op("map", "any", 'Base map. "auto" picks the registered map that takes the most places (coordinates inside it or region names on it), and the narrower map on a tie, so US cities land on "us-states". "world", "us-states", "kr-sido" or a GeoJSON FeatureCollection, as for choropleth. Points outside the drawn frame are left out and reported', { default: "auto" }),
       op("focus", "enum", "Show only part of the world map, cropped and enlarged. Places outside it are left out", { enum: ["europe", "asia", "africa", "americas", "oceania"] }),
       op("featureId", "string", "GeoJSON property that holds the region id"),
       op("featureName", "string", "GeoJSON property that holds the region name"),
-      op("sizeRange", "array", "Circle radius range [smallest, largest] in px. By default it follows the width. The largest radius is capped at an eighth of the chart's shorter side", { items: "number" }),
+      op("shape", "enum", '"circle" sizes circles by area; "spike" draws a thin upright spike whose height is proportional to the value, so crowded places overlap less', { enum: ["circle", "spike"], default: "circle" }),
+      op("sizeRange", "array", 'Size range [smallest, largest] in px: circle radii, or spike heights with shape "spike" (the smallest keeps tiny values visible). By default it follows the width, and the tallest spike is about a quarter of the map height. The largest radius is capped at an eighth of the chart\'s shorter side, the tallest spike at half the chart height', { items: "number" }),
       op("center", "enum", 'Centre of the world map. "auto" picks the view that pushes the fewest places to the edge; "atlantic" centres longitude 0, "pacific" centres longitude 150 and cuts the map in the Atlantic. Not used with focus or other maps', { enum: ["auto", "atlantic", "pacific"], default: "auto" }),
-      op("legend", "boolean", "Show the size legend (two or three reference circles)", { default: true }),
+      op("legend", "boolean", "Show the size legend (two or three reference circles or spikes)", { default: true }),
     ],
     example: { data: S.symbolMapSample, encoding: { size: "users", label: "city" }, options: { format: "compact" }, card: { subtitle: "Monthly active users by city", takeaway: "Tokyo leads with 15% of users" } },
   },
@@ -722,6 +741,7 @@ const ENTRIES: ChartEntry[] = [
       op("show", "enum", '"rate" writes the share in each cell, "count" the people still active (only when counts are known). Colors always follow the share', { enum: ["rate", "count"], default: "rate" }),
       op("average", "boolean", "Average row on top: the people still active over the cohort sizes, counting only the cohorts that reached each period (the plain mean of the shares without counts)", { default: true }),
       op("colorSteps", "number", "Number of color steps. The legend shows each step", { default: 5, min: 2, max: 12 }),
+      COLOR_SCALE,
       op("showValues", "any", 'Values in cells. "auto" shows them when they fit', { default: "auto" }),
       op("legend", "boolean", "Show the color legend", { default: true }),
       op("legendLabels", "array", "Names at both ends of the legend", { items: "string" }),

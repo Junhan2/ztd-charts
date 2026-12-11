@@ -2,7 +2,7 @@ import { plural } from "ztd-charts/server";
 import type { ColumnProfile } from "ztd-charts/spec";
 
 /** CLI messages. English is the source; Korean with --locale ko */
-export const VERSION = "0.13.1";
+export const VERSION = "0.14.0";
 
 export const SCHEMA_URL = "https://unpkg.com/ztd-charts/schema/chart-spec.schema.json";
 
@@ -24,7 +24,8 @@ const enUsage = {
 export type CliCommand = keyof typeof enUsage;
 export const COMMANDS = Object.keys(enUsage) as CliCommand[];
 const enEvery = `Every command
-  --locale <code>   Language of messages and chart text, and number format: en (default) or ko`;
+  --locale <code>   Language of messages and chart text, and number format: en (default) or ko
+  -                 In place of <spec.json>, reads the spec from standard input`;
 
 const en = {
   help: `ztd-charts ${VERSION}  CLI for 47 React chart types
@@ -115,7 +116,8 @@ const koUsage: Record<CliCommand, string> = {
   snippet: "  ztd-charts snippet <spec.json>           스펙을 그리는 React 코드",
 };
 const koEvery = `모든 명령
-  --locale <code>   안내 문구, 차트 글자, 숫자 형식의 언어: en(기본) 또는 ko`;
+  --locale <code>   안내 문구, 차트 글자, 숫자 형식의 언어: en(기본) 또는 ko
+  -                 <spec.json> 자리에 쓰면 스펙을 표준 입력에서 읽어요`;
 
 const ko: CliText = {
   help: `ztd-charts ${VERSION}  React 차트 47종을 위한 CLI

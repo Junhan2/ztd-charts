@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Chart } from "../src/charts/Chart";
-import { formatCompact, formatNumber, formatPercent, makeFormatter, toDate } from "../src/core/format";
+import { tickLabels } from "../src/core/axis";
+import { formatCompact, formatNumber, formatPercent, makeFormatter, makeTickFormatter, toDate } from "../src/core/format";
 import { detectXType, prepSeries } from "../src/core/series";
 import { getter, strGetter, toNumber } from "../src/data/accessor";
 import { parseCSV } from "../src/data/parse";
@@ -176,6 +177,16 @@ describe("number format", () => {
     expect(formatNumber(1.5, { style: "currency", currency: "USD" })).toBe("$1.50");
     expect(codes({ type: "bar", data: [{ x: "a", y: 1 }], encoding: { x: "x", y: "y" }, options: { format: { style: "currency" } } })).toEqual(["options.format:bad_format"]);
     expect(codes({ type: "bar", data: [{ x: "a", y: 1 }], encoding: { x: "x", y: "y" }, options: { format: { style: "currency", currency: "EUR", suffix: "!" } } })).toEqual([]);
+  });
+  it("currency axis ticks drop the cents of whole values and go compact from 1e5 ($0 | $5M | $10M), and keep every tick's cents when one is not whole", () => {
+    // Intl puts no-break spaces in "1 Mio. $"
+    const plain = (labels: string[]) => labels.map((s) => s.replace(/\s/g, " "));
+    expect(tickLabels([0, 5e6, 1e7], makeTickFormatter("currency", "en-US", 1e7))).toEqual(["$0", "$5M", "$10M"]);
+    expect(plain(tickLabels([0, 1e6, 2e6], makeTickFormatter("currency", "de-DE", 2e6), "de-DE"))).toEqual(["0 $", "1 Mio. $", "2 Mio. $"]);
+    expect(tickLabels([0, 200, 400], makeTickFormatter({ style: "currency", currency: "EUR" }, "en-US", 400))).toEqual(["€0", "€200", "€400"]);
+    expect(tickLabels([3, 3.5, 4], makeTickFormatter("currency", "en-US", 4))).toEqual(["$3.00", "$3.50", "$4.00"]);
+    // Compact labels that collide fall back to whole numbers, still without cents
+    expect(tickLabels([1_220_000, 1_230_000, 1_240_000], makeTickFormatter("currency", "en-US", 1_240_000))).toEqual(["$1,220,000", "$1,230,000", "$1,240,000"]);
   });
   it('formatPercent(NaN) is "-"', () => {
     expect(formatPercent(NaN)).toBe("-");

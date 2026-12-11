@@ -1,7 +1,8 @@
-import { useMemo, useState, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { ChartCard, ChartState, Legend, type LegendItem } from "../components/ChartCard";
 import { ChartFacets, type ChartFacetsProps } from "../components/ChartFacets";
 import type { FacetType } from "../core/facet";
+import { HATCH_AUTO, HATCH_FORECAST, HATCH_LAST, autoKeyText, hatchPick, planKeyText, saysNotFinal, saysPlanned } from "../core/hatch";
 import { resolveHighlight } from "../core/highlight";
 import { langOf } from "../core/i18n";
 import { categorical, categoricalDots, legendColors } from "../core/palette";
@@ -11,10 +12,11 @@ import { strGetter, uniq, numGetter } from "../data/accessor";
 import { useChartData } from "../data/useChartData";
 import { DownloadButtons } from "../components/download";
 import { templateTooltip } from "./tooltipTemplate";
-import { barLineFields, downloadFields, FACET_TYPES, hexBinned, legendToggles, nameIn, resolveMeta, specLocale, specTemplate, TOGGLES, type ChartMeta } from "../spec/meta";
+import { barLineFields, downloadFields, FACET_TYPES, hexBinned, legendToggles, nameIn, resolveMeta, specLocale, specTemplate, TOGGLES, usesHeatScale, type ChartMeta } from "../spec/meta";
 import type { ChartSpec, SpecFacet } from "../spec/types";
 import { inlineRows } from "../spec/validate";
-import { ThemeProvider, useChartLocale, type Painter, type ThemeInput } from "../theme/context";
+import { ThemeOverride, ThemeProvider, resolveThemeInput, useChartLocale, useThemeContext, type Painter, type ThemeInput } from "../theme/context";
+import { lookTheme, withHeatAccent, withSurface, type Look } from "../theme/look";
 import { AreaChart, LineChart, lineSwatches } from "./line";
 import { BarChart, lineToken } from "./bar";
 import { BarRace } from "./barRace";
@@ -134,10 +136,71 @@ export function encodingToProps(def: Pick<ChartMeta, "encoding">, encoding: Char
 }
 
 /**
- * Build a legend from the spec (card.legend: "auto"). locale is the locale the chart is drawn in; the candlestick legend text uses it.
+ * Build a legend from the spec (card.legend: "auto"): the series, then the lines for what the stripes and the hollow marks mean (legendKey). locale is the locale the chart is drawn in; the candlestick legend text uses it.
  * Series in options.hidden are left out. With withHidden, every series is listed, hidden ones included (the toggle legend)
  */
 export function autoLegend(spec: ChartSpec, rows: Record<string, unknown>[], locale: string, withHidden = false): LegendItem[] {
+  return [...seriesLegend(spec, rows, locale, withHidden), ...legendKey(spec, rows, locale)];
+}
+
+/** Pie, donut and waffle items in data order. Pie and donut group "Other" by the same rule as the chart */
+function slices(enc: Record<string, unknown>, opt: Record<string, unknown>, rows: Record<string, unknown>[], locale: string, waffle = false) {
+  const gl = strGetter(enc.label as string | undefined, "label");
+  const gv = numGetter(enc.value as string | undefined, "value");
+  const items = rows.map((r, i) => ({ r, label: gl(r, i), value: waffle ? gv(r, i) : sliceValue(gv(r, i)) }));
+  const { kept, other } = waffle ? { kept: items, other: null } : groupOther(items, opt.other as number | undefined, (n, value) => ({ r: {}, label: otherLabel(langOf(locale), n), value }));
+  return { kept, all: other ? [...kept, other] : kept };
+}
+
+/** Series of bars, lines and areas: the y columns of a wide table, or the values of the series column */
+function seriesOf(enc: Record<string, unknown>, rows: Record<string, unknown>[]): string[] {
+  if (Array.isArray(enc.y)) return enc.y as string[];
+  if (typeof enc.series !== "string") return [];
+  const g = strGetter(enc.series, "series");
+  return uniq(rows.map((r, i) => g(r, i)));
+}
+
+/**
+ * The legend lines for what the stripes and the hollow marks mean (options.hatchLabel, hollowLabel): a striped or a hollow neutral mark with that text, each when the chart draws it.
+ * Without hatchLabel, a hatch of "auto" writes its own line when it picks a forecast range or categories (slices) by their names (autoKeyText); hatchLabel: "" leaves it out.
+ * Without hollowLabel, a hollow of "auto" does the same for the categories it picks as plans (planKeyText); hollowLabel: "" leaves it out.
+ * autoLegend puts them after the series; a card with no legend of its own shows them alone
+ */
+export function legendKey(spec: ChartSpec, rows: Record<string, unknown>[], locale: string): LegendItem[] {
+  const def = resolveDef(spec.type, spec.encoding, spec.options);
+  const opt = spec.options ?? {};
+  const list = (k: string) => (Array.isArray(opt[k]) ? (opt[k] as unknown[]).map(String) : []);
+  const names = list("hatch");
+  const hollow = def?.type === "bar" ? list("hollow") : [];
+  // A label counts with names to go with it
+  const label = typeof opt.hatchLabel === "string" && names.length ? opt.hatchLabel : "";
+  const auto = names.includes(HATCH_AUTO) && typeof opt.hatchLabel !== "string";
+  const hollowLabel = typeof opt.hollowLabel === "string" && hollow.length ? opt.hollowLabel : "";
+  const hollowAuto = hollow.includes(HATCH_AUTO) && typeof opt.hollowLabel !== "string";
+  if (!def || !rows.length || !(label || auto || hollowLabel || hollowAuto) || !["bar", "area", "pie", "donut"].includes(def.type)) return [];
+  const enc = spec.encoding ?? {};
+  const bar = def.type === "bar";
+  const area = def.type === "area";
+  const gx = strGetter(typeof enc.x === "string" ? enc.x : undefined, "x");
+  // What the chart marks by name: bar categories, or slices as the chart groups them, and the series of bars and areas
+  const cats = area ? [] : bar ? uniq(rows.map((r, i) => gx(r, i))) : slices(enc, opt, rows, locale).all.map((x) => x.label);
+  const series = bar || area ? seriesOf(enc, rows) : [];
+  // The forecast range: on bars from the category the annotation starts at, on an area from the annotation on
+  const from = (Array.isArray(opt.annotations) ? (opt.annotations.find((a) => (a as { type?: unknown } | null)?.type === "forecast") as { from?: unknown } | undefined) : undefined)?.from;
+  const at = from === undefined ? -1 : bar ? cats.indexOf(String(from)) : 0;
+  // What "auto" picked, in its own words: the forecast range, or categories and slices whose names say so. A series it picks whole has the stripes on its own legend mark
+  const own = !auto ? "" : (bar || area) && at >= 0 ? autoKeyText(langOf(locale), true) : !area && hatchPick([HATCH_AUTO], cats, []) ? autoKeyText(langOf(locale), false) : "";
+  const key = label || own;
+  const striped = !!key && ((area && at >= 0 && (names.includes(HATCH_AUTO) || names.includes(HATCH_FORECAST))) || !!hatchPick(names, cats, series, at));
+  // The same for the plans "auto" picks by their names, categories only: a series picked whole has the hollow on its own legend mark
+  const planned = hollowAuto ? hatchPick([HATCH_AUTO], cats, [], -1, saysPlanned) : null;
+  const hollowKey = hollowLabel || (planned ? planKeyText(langOf(locale), planned.names) : "");
+  const empty = !!hollowKey && !!hatchPick(hollow, cats, series, -1, saysPlanned);
+  return [...(striped ? [{ label: key, color: "neutral", hatch: true }] : []), ...(empty ? [{ label: hollowKey, color: "neutral", hollow: true }] : [])];
+}
+
+/** The series part of autoLegend */
+function seriesLegend(spec: ChartSpec, rows: Record<string, unknown>[], locale: string, withHidden: boolean): LegendItem[] {
   const def = resolveDef(spec.type, spec.encoding, spec.options);
   if (!def || !rows.length) return [];
   const enc = spec.encoding ?? {};
@@ -149,20 +212,20 @@ export function autoLegend(spec: ChartSpec, rows: Record<string, unknown>[], loc
   const perItem = ["pie", "donut", "waffle"];
   // A donut draws its own legend with shares (right or below). Adding the card legend would show the legend twice
   if (def.type === "donut" && opt.legend !== "none") return [];
+  // A pie with the default labelMode ("auto") names its slices itself, on the slices or in its own legend (not with showLabels off)
+  if (def.type === "pie" && (opt.labelMode ?? "auto") === "auto" && opt.showLabels !== false) return [];
   if (perItem.includes(def.type)) {
-    const gl = strGetter(enc.label as string | undefined, "label");
-    const gv = numGetter(enc.value as string | undefined, "value");
     const isWaffle = def.type === "waffle";
-    const items = rows.map((r, i) => ({ r, label: gl(r, i), value: isWaffle ? gv(r, i) : sliceValue(gv(r, i)) }));
     // Pie and donut group "Other" by the same rule as the chart, and Other is never highlighted
-    const { kept, other } = isWaffle ? { kept: items, other: null } : groupOther(items, opt.other as number | undefined, (n, value) => ({ r: {}, label: otherLabel(langOf(locale), n), value }));
+    const { kept, all } = slices(enc, opt, rows, locale, isWaffle);
     const hi = resolveHighlight(h, kept.map((x) => x.r), kept.map((x) => x.label), kept.map((x) => x.value), isWaffle ? "first" : "max");
-    const all = other ? [...kept, other] : kept;
     // The same color function the chart paints with (categorical for waffle, by colorMode for pie and donut)
     const tokens = legendColors((p) => (isWaffle ? categorical(p, all.length, hi) : sliceSwatches(p, all.length, hi, opt.colorMode as "categorical" | "emphasis" | undefined)));
     // A half-circle waffle (parliament chart) is made of dots, so its legend uses circles too
     const dot = isWaffle && opt.shape === "arc";
-    return all.map((x, i) => ({ label: x.label, color: tokens[i], ...(dot && { shape: "circle" as const }) }));
+    // Pie and donut slices named in options.hatch carry the stripes on their legend marks
+    const hatch = isWaffle || !Array.isArray(opt.hatch) ? null : hatchPick(opt.hatch.map(String), all.map((x) => x.label), []);
+    return all.map((x, i) => ({ label: x.label, color: tokens[i], ...(dot && { shape: "circle" as const }), ...(hatch?.has(i, 0) && { hatch: true }) }));
   }
   if (def.type === "candlestick") {
     // Only the moving averages the chart draws (periods longer than the row count are left out)
@@ -207,18 +270,28 @@ export function autoLegend(spec: ChartSpec, rows: Record<string, unknown>[], loc
     return shown(groups.map((s, i) => ({ label: s, color: tokens[i], shape: "square" as const })));
   }
   if (["marimekko", "area", "bar", "line", "stream", "radar"].includes(def.type)) {
-    let series: string[] = [];
-    if (Array.isArray(enc.y)) series = enc.y as string[];
-    else if (typeof enc.series === "string") {
-      const g = strGetter(enc.series, "series");
-      series = uniq(rows.map((r, i) => g(r, i)));
-    }
+    const series = seriesOf(enc, rows);
+    // A series named in options.hatch (bar, area) carries the stripes on its legend mark. A category or the forecast range named too keeps the stripes to part of the series, so the mark stays plain
+    const names = (def.type === "bar" || def.type === "area") && Array.isArray(opt.hatch) ? opt.hatch.map(String) : [];
+    const gx = strGetter(typeof enc.x === "string" ? enc.x : undefined, "x");
+    // "auto" is the forecast range when the chart has one (on bars, a forecast annotation that starts at a category), otherwise the names that mark an estimate: categories (bar) before series
+    const fromOf = names.includes(HATCH_AUTO) && Array.isArray(opt.annotations) ? (opt.annotations.find((a) => (a as { type?: unknown } | null)?.type === "forecast") as { from?: unknown } | undefined) : undefined;
+    const fore = !!fromOf && (def.type !== "bar" || rows.some((r, i) => gx(r, i) === String(fromOf.from)));
+    const said = (x: string) => names.includes(HATCH_AUTO) && !fore && saysNotFinal(x);
+    const part = fore || names.includes(HATCH_FORECAST) || (def.type === "bar" && (names.includes(HATCH_LAST) || rows.some((r, i) => names.includes(gx(r, i)) || said(gx(r, i)))));
+    const hatch = (s: string) => (!part && (names.includes(s) || said(s)) ? { hatch: true } : null);
+    // A series named in options.hollow (bar), or one "auto" picks as a plan, gets a hollow legend mark, unless a category is picked too
+    // Grouped bars with overlap and no hollow pick their plan as "auto" does
+    const hol = def.type !== "bar" ? [] : Array.isArray(opt.hollow) ? opt.hollow.map(String) : typeof opt.overlap === "string" && (opt.layout ?? "grouped") === "grouped" ? [HATCH_AUTO] : [];
+    const holds = (x: string) => hol.includes(x) || (hol.includes(HATCH_AUTO) && saysPlanned(x));
+    const whole = !rows.some((r, i) => holds(gx(r, i)));
+    const mark = (s: string) => ({ ...hatch(s), ...(whole && holds(s) && { hollow: true }) });
     // Lines over bars: list the bars (not highlighted when there is no highlight) together with the lines (first line in the accent color, the rest gray)
     const lines = barLineFields(def.type, enc, opt);
     if (lines.length) {
       const barHi = resolveHighlight(h as never, series as never[], series, series.map(() => 0), "none");
       const tokens = legendColors((p) => categorical(p, series.length, barHi));
-      const bars = series.length < 2 ? [{ label: String((Array.isArray(enc.y) ? enc.y[0] : enc.y) ?? "y"), color: "neutral" }] : series.map((s, i) => ({ label: s, color: tokens[i] }));
+      const bars = series.length < 2 ? [{ label: String((Array.isArray(enc.y) ? enc.y[0] : enc.y) ?? "y"), color: "neutral" }] : series.map((s, i) => ({ label: s, color: tokens[i], ...mark(s) }));
       return [...shown(bars), ...lines.map((label, i) => ({ label, color: lineToken(i), shape: "line" as const }))];
     }
     if (series.length < 2) return [];
@@ -239,7 +312,7 @@ export function autoLegend(spec: ChartSpec, rows: Record<string, unknown>[], loc
       draw = (p) => streamSwatches(p, order, sh);
     }
     const tokens = legendColors(draw);
-    return shown(series.map((s, i) => ({ label: s, color: tokens[i], ...(def.type === "line" && { shape: "line" as const }) })));
+    return shown(series.map((s, i) => ({ label: s, color: tokens[i], ...(def.type === "line" && { shape: "line" as const }), ...mark(s) })));
   }
   return [];
 }
@@ -335,8 +408,10 @@ export function useSpecChart(props: ChartProps, components: typeof CHART_COMPONE
     // The normalized value ("ko_KR" → "ko-KR"), prop first, then options.locale. Without both, it follows ThemeProvider
     locale: explicit,
   };
-  // Toggle only when every legend item is a series that can be hidden (with lines over bars, it is a plain legend)
-  const toggle = spec.card?.legend === "toggle" && legendToggles(def.type, spec.encoding ?? {}, options);
+  // The card legend lines for what the stripes and the hollow marks mean (a legend written as a list is used as written)
+  const key = spec.card && !Array.isArray(spec.card.legend) ? legendKey(spec, rows, locale) : [];
+  // Toggle only when every legend item is a series that can be hidden (with lines over bars, or one of those lines, it is a plain legend)
+  const toggle = spec.card?.legend === "toggle" && legendToggles(def.type, spec.encoding ?? {}, options) && !key.length;
   const hidden = viewer && viewer.base === hiddenKey ? viewer.hidden : specHidden;
   if (toggle) chartProps.hidden = hidden;
   const onToggle = (label: string) =>
@@ -358,17 +433,43 @@ export function useSpecChart(props: ChartProps, components: typeof CHART_COMPONE
     );
   if (spec.card) {
     const c = spec.card;
-    const items = c.legend === "auto" || c.legend === "toggle" ? autoLegend(spec, rows, locale, toggle) : c.legend;
-    const legend = !items?.length ? undefined : toggle ? <Legend items={items} hidden={hidden} onToggle={onToggle} locale={explicit} /> : items;
+    // A card with no legend of its own still shows the lines for what the stripes and the hollow marks mean
+    const items = c.legend === "auto" || c.legend === "toggle" ? [...seriesLegend(spec, rows, locale, toggle), ...key] : (c.legend ?? key);
+    const legend = !items?.length ? undefined : toggle ? <Legend items={items} align={c.legendPosition === "beside" ? "end" : "start"} hidden={hidden} onToggle={onToggle} locale={explicit} /> : items;
     // The download CSV has only the columns the chart draws (other columns the page passed are left out)
     const download = c.download ? <DownloadButtons data={rows} columns={downloadFields(spec)} filename={c.title ?? def.type} formats={Array.isArray(c.download) ? c.download : undefined} locale={explicit} /> : undefined;
     body = (
-      <ChartCard number={c.number} title={c.title ?? nameIn(def, lang)} subtitle={c.subtitle} legend={legend} actions={download} source={c.source || undefined} note={c.note || undefined} accent={c.accent} takeaway={c.takeaway} level={c.level} sample={c.sample} replay={c.replay !== false} className={props.className} locale={explicit}>
+      <ChartCard number={c.number} title={c.title ?? nameIn(def, lang)} subtitle={c.subtitle} legend={legend} legendPosition={c.legendPosition} actions={download} source={c.source || undefined} note={c.note || undefined} accent={c.accent} takeaway={c.takeaway} level={c.level} sample={c.sample} replay={c.replay !== false} className={props.className} locale={explicit}>
         {body}
       </ChartCard>
     );
   }
+  // A brand colour named by the look stays; otherwise a heat-scaled chart's card follows the scale
+  if (spec.card && spec.look?.accent === undefined && usesHeatScale(def.type, spec.options)) body = <HeatAccent>{body}</HeatAccent>;
+  body = <SurfaceGate>{body}</SurfaceGate>;
   const theme = props.theme ?? (spec.theme as ThemeInput | undefined);
-  if (theme) body = <ThemeProvider theme={theme}>{body}</ThemeProvider>;
+  if (spec.look) body = <LookProvider look={spec.look} theme={theme}>{body}</LookProvider>;
+  else if (theme) body = <ThemeProvider theme={theme}>{body}</ThemeProvider>;
   return body;
+}
+
+/** A theme that names a surface without its renderer (JSON, such as spec.theme or the interactive HTML's theme) gets the renderer here */
+function SurfaceGate({ children }: { children: ReactNode }) {
+  const theme = useThemeContext().theme;
+  const drawn = useMemo(() => (theme.drawSurface ? theme : withSurface(theme)), [theme]);
+  return drawn === theme ? children : <ThemeOverride theme={drawn}>{children}</ThemeOverride>;
+}
+
+/** The card and chart below take the heat scale's accent, so the card's number, the accent word of its title and its level chip match the cells. A theme that already has it (renderSpecToHTML sets it for the whole page) passes through with no wrapper */
+function HeatAccent({ children }: { children: ReactNode }) {
+  const theme = useThemeContext().theme;
+  const heated = useMemo(() => withHeatAccent(theme), [theme]);
+  return heated.accent === theme.accent && heated.accentText === theme.accentText && heated.tint === theme.tint ? children : <ThemeProvider theme={heated}>{children}</ThemeProvider>;
+}
+
+/** spec.look laid over the theme the chart would otherwise use (its theme, else the surrounding ThemeProvider's) */
+function LookProvider({ look, theme, children }: { look: Look; theme?: ThemeInput; children: ReactNode }) {
+  const parent = useThemeContext().theme;
+  const looked = useMemo(() => lookTheme(look, resolveThemeInput(theme, parent)), [look, theme, parent]);
+  return <ThemeProvider theme={looked}>{children}</ThemeProvider>;
 }

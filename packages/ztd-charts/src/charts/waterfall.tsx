@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { AxisXBand, GridY, yAxisWidth } from "../core/axis";
 import { ChartFrame, Txt } from "../core/ChartFrame";
+import { markClass } from "../core/surface";
 import { makeTickFormatter } from "../core/format";
 import { roundRectPath } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
@@ -163,7 +164,7 @@ export function WaterfallChart<T = Row>(props: WaterfallChartProps<T>) {
         const labelY = (s.total || s.value >= 0 ? top0 : top0 + h) + (s.total || s.value >= 0 ? -9 : 10);
         const lo2 = m.fade(k * stg + 260, 240);
         return (
-          <g key={it.key} className="ztd-mark" opacity={c.dim(s.i)} onPointerEnter={(e) => c.setActive(k, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(k)}>
+          <g key={it.key} className={markClass(p.theme, !(s.value >= 0 || s.total))} opacity={c.dim(s.i)} onPointerEnter={(e) => c.setActive(k, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(k)}>
             <rect x={Math.max(0, bx - (x.step - bw) / 2)} y={top} width={Math.max(0, Math.min(W, bx - (x.step - bw) / 2 + x.step) - Math.max(0, bx - (x.step - bw) / 2))} height={H - bottom - top} fill="transparent" />
             {props.connectors !== false && next ? <line x1={bx + bw} x2={x(`${k + 1}`)} y1={Math.round(lvl) + 0.5} y2={Math.round(lvl) + 0.5} stroke={p.paint("dim")} strokeWidth={1} strokeDasharray="2 3" opacity={lo2 * 0.9} /> : null}
             <path d={roundRectPath(bx, top0, bw, Math.max(h, o > 0 ? 1 : 0), s.value >= 0 || s.total ? { tl: r, tr: r } : { bl: r, br: r })} fill={sw.fill} opacity={Math.max(0.001, o)} />

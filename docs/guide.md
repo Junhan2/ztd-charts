@@ -33,7 +33,7 @@ const rows = [{ stage: "Visit", users: 10000 }, { stage: "Purchase", users: 760 
 </ChartGrid>
 ```
 
-- `ChartCard`: `number`, `title`, `subtitle`, `legend` (an array or a node), `replay` (a replay button; the chart inside replays on its own), `takeaway`, `level`, `sample` ("Sample data"), `actions`.
+- `ChartCard`: `number`, `title`, `subtitle`, `legend` (an array or a node), `legendPosition` (`"below"`, the default, puts the legend under the subtitle from the left; `"beside"` puts it at the right of the subtitle), `replay` (a replay button; the chart inside replays on its own), `takeaway`, `level`, `sample` ("Sample data"), `actions`.
 - `ChartGrid`: `columns` (default 2), `gap`, `minColumnWidth` (default 320). Folds with CSS alone, no media queries. `sync` links the line, area, bar and candlestick charts inside it: hover one and the others mark the same x (matched by key, or by axis label when the keys differ). Charts outside a grid link with the same `syncId` prop.
 - `ChartState`: `loading`, `error`, `empty`, `onRetry`. Shows a skeleton, an error with retry, or an empty state at the chart's height.
 - `StatCard`: a KPI card with a big number, a change badge and a sparkline. It takes `label`, `data`, `x`, `y`, `format`, `unit` and `note`. Without `value` and `delta` it shows the last value and the change from the first. Use `better="down"` for metrics that should fall, such as churn. Point at the sparkline, or Tab into it and move with the arrows, and the number and the note switch to that point.
@@ -74,6 +74,30 @@ Every color is a `--ztd-*` CSS variable, so CSS alone can change it without Reac
 | `neutral` / `neutralStrong` / `neutralSoft` | #3A414A / #5F6772 / #262B31 | #D5DAE0 / #9AA3AE / #EEF1F4 | Other fills, tracks |
 
 On the card background `dim` is 2.95:1 in dark and 1.97:1 in light, below WCAG AA (4.5:1) for small text. So text uses `muted`, and `dim` is only for lines. The light `accent` (#0B8FD8) is tuned for shapes on white (3:1), so text uses the darker `accentText` (#006DA8). The dark lime is bright enough as text on ink, so the two values are the same. There are also separate colors for text on the accent (`onAccent`) and on ink shapes (`onInk`). Cards have an 18px radius and code blocks 14px, following the landing page's nested radii (28/18/14); small cells use 4px.
+
+### Minimal preset
+
+`minimalLightTheme` and `minimalDarkTheme` pair an indigo accent with cool slate grays. Gray shapes (`neutral`) and guide lines (`dim`) reach 3:1 on the card, the WCAG 1.4.11 level for shapes, where the default themes keep them softer. Corners stay as in the default themes.
+
+```tsx
+import { ThemeProvider, minimalLightTheme, minimalDarkTheme } from "ztd-charts";
+
+<ThemeProvider theme={minimalLightTheme}>…</ThemeProvider>
+<ThemeProvider theme={minimalDarkTheme}>…</ThemeProvider>
+```
+
+In a spec, pass the same object as `theme`, for example `renderSpecToSVG({ ...spec, theme: minimalLightTheme })`.
+
+| Token | Minimal dark | Minimal light |
+|---|---|---|
+| `accent` / `accentText` | #818CF8 / #818CF8 | #4F46E5 / #4338CA |
+| `onAccent` | #14171B | #FFFFFF |
+| `accent2` / `accent3` | #38BDF8 / #34D399 | #0284C7 / #059669 |
+| `dim` | #6B7480 | #87919E |
+| `neutral` / `neutralStrong` / `neutralSoft` | #5F6772 / #7D8794 / #262B31 | #8B95A3 / #616B78 / #EEF1F4 |
+| `onNeutralStrong` | #14171B | #FFFFFF |
+
+The other tokens are those of the default dark and light themes.
 
 ## Animation and interaction
 
@@ -161,7 +185,7 @@ export function Revenue() {
 
 A missing value is `null`, `NaN`, an empty CSV cell, or no row for a series at an x. From 0.5, line charts and non-stacked area charts break the line and its fill at a missing value, and a point left with no neighbours shows as a dot, so the chart draws only values that are in the data. `connectNulls` (`options.connectNulls` in a JSON spec) joins the neighbours as before. Stacked areas are unchanged: a missing value stacks as 0.
 
-Example code is in [examples/data/](../examples/data) (REST, CSV, Supabase, Google Sheets, Postgres API). The docs site's ["Data" page](https://charts.ztd.app/docs/data/) shows them working, and you can paste a Google Sheets address to try it.
+Example code is in [examples/data/](../examples/data) (REST, CSV, Supabase, Google Sheets, Postgres API). The docs site's ["Data" page](https://charts.ztd.app/data/) shows them working, and you can paste a Google Sheets address to try it.
 
 ## JSON spec
 
@@ -183,6 +207,7 @@ Example code is in [examples/data/](../examples/data) (REST, CSV, Supabase, Goog
 - The registry is in English. Korean names, descriptions and examples come from `chartsIn("ko")` or `localizeDef(def, "ko")`, Korean sample data from the `...SampleKo` exports (`barSampleKo` …), and Korean messages from `validateSpec(spec, { lang: "ko" })` and `suggestCharts(rows, { lang: "ko" })`. Group and level names in both languages: `GROUPS`, `LEVELS`.
 - Server rendering is in `ztd-charts/server`: `renderSpecToSVG` (standalone SVG for PNG conversion, card frame included), `renderSpecToHTML`, `resolveSpecData`.
 - `validateSpec` suggests a similar name for a wrong field: `Field "revenu" is not in the data. Did you mean "revenue"?`
+- Components give the same hint in the browser console in development builds: `ztd-charts: the x field "mnth" is not in the data. Did you mean "month"?`. Production builds leave the check out.
 
 ### Small multiples (`facet`)
 
@@ -200,7 +225,7 @@ When one chart would hold too many series to read (eight regions on one line cha
 ```
 
 - `facet.by`: the field to split by. One panel per value, in first-appearance order. Up to 24 panels; with more values the first 24 are drawn and `validateSpec` warns how many were left out.
-- `facet.columns`: the most panels per row. By default as many as fit at a panel width of 140px or more (two at a 390px phone width), spread so no row is left with a single panel.
+- `facet.columns`: the most panels per row. By default as many as fit at a panel width of 140px or more (two at a 390px phone width; 300px or more for horizontal bars, which need room for row names and labels), spread so no row is left with a single panel.
 - `facet.scale`: `"shared"` (default) computes the value range once over all rows, and the x range too for date or number x, so heights compare across panels. Value-axis labels then appear on the first column only and x labels on the bottom row only. `"free"` fits each panel to its own data and labels every axis, so nobody compares across panels by mistake.
 - Works on `line`, `area`, `bar` and `scatter`. For any other type `validateSpec` returns an error that names these four.
 - `options.highlight` set to a facet value draws that panel in the accent color and the others in neutral. Any other highlight goes to every panel unchanged.
@@ -237,7 +262,7 @@ npx ztd-charts-cli suggest sales.csv --out-dir charts
 
 Messages, chart text and number formats are English by default; add `--locale ko` anywhere on the command line for Korean.
 
-Installed in a project (`npm i -D ztd-charts-cli`), the command is `ztd-charts`. Without installing, run it as `npx ztd-charts-cli`: `npx ztd-charts` alone fetches the chart library, which has no command. PNGs are drawn with [resvg](https://github.com/yisibl/resvg-js) in Pretendard, which ships with the package, so text renders even on a machine with no fonts installed. `--font path.otf` or `ZTD_CHARTS_FONT_DIR` uses your own fonts instead.
+Installed in a project (`npm i -D ztd-charts-cli`), the command is `ztd-charts`. Without installing, run it as `npx ztd-charts-cli`: `npx ztd-charts` alone fetches the chart library, which has no command. With pnpm or bun, run it as `pnpm dlx ztd-charts-cli` or `bunx ztd-charts-cli`, and install it with `pnpm add -D ztd-charts-cli` or `bun add -d ztd-charts-cli`. PNGs are drawn with [resvg](https://github.com/yisibl/resvg-js) in Pretendard, which ships with the package, so text renders even on a machine with no fonts installed. `--font path.otf` or `ZTD_CHARTS_FONT_DIR` uses your own fonts instead.
 
 ## MCP server
 
@@ -279,6 +304,8 @@ Cursor (`.cursor/mcp.json` or `~/.cursor/mcp.json`):
 }
 ```
 
+With pnpm or bun, put `pnpm dlx ztd-charts-mcp` or `bunx ztd-charts-mcp` after `--` in `claude mcp add`, and use `"command": "pnpm", "args": ["dlx", "ztd-charts-mcp"]` or `"command": "bunx", "args": ["ztd-charts-mcp"]` in the JSON.
+
 To use it straight from the repository, run `pnpm build`, then use `"command": "node", "args": ["<repo>/packages/mcp/dist/index.js"]`.
 
 ## AI skill
@@ -287,7 +314,7 @@ To use it straight from the repository, run `pnpm build`, then use `"command": "
 
 ## Docs site
 
-Live at [charts.ztd.app/docs](https://charts.ztd.app/docs/), next to the landing page at [charts.ztd.app](https://charts.ztd.app/).
+Live at [charts.ztd.app](https://charts.ztd.app/): the landing page, the [chart gallery](https://charts.ztd.app/charts/) and the [docs](https://charts.ztd.app/docs/).
 
 Gallery (2 and 3 columns, dark, light, group filter, replay all), 5 example dashboards (SaaS dashboard, marketing funnel report, investment portfolio, product retention analysis, operations and infrastructure monitoring), chart pages (try it, change the data, props table, React, JSON and CLI code), data connection, docs, playground, and a 10k-point stress test (`/qa/stress/`).
 

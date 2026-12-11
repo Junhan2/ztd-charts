@@ -226,6 +226,22 @@ function lineRows(apps: readonly string[]) {
 export const lineSample = /* @__PURE__ */ lineRows(["Our app", "Rival A", "Rival B"]);
 export const lineSampleKo = /* @__PURE__ */ lineRows(["우리 앱", "경쟁 A", "경쟁 B"]);
 
+/**
+ * A forecast and its spread: the 12 actual months of 2025, then 6 forecast months. The percentiles equal the median while it is actual and widen with every month ahead
+ * (the line variant "fan" draws p10 to p90 and p25 to p75 as nested bands). The months are dates, so there is no Korean twin
+ */
+function fanRows() {
+  return Array.from({ length: 18 }, (_, i) => {
+    // Months past the last actual month
+    const ahead = Math.max(0, i - 11);
+    const median = Math.round((42 + i * 1.5 + (ahead ? 0 : Math.sin(i * 1.1) * 1.4)) * 10) / 10;
+    const at = (z: number) => Math.round((median + z * 2.2 * Math.sqrt(ahead)) * 10) / 10;
+    return { month: `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`, median, p10: at(-1.28), p25: at(-0.67), p75: at(0.67), p90: at(1.28) };
+  });
+}
+/** Monthly active users (10k), actual then forecast */
+export const lineFanSample = /* @__PURE__ */ fanRows();
+
 /** channels: [search, social, direct, referral] */
 function areaRows(months: readonly string[], channels: readonly string[]) {
   return months.flatMap((m, i) => [
@@ -277,6 +293,26 @@ export const barPyramidSample = [
   { age: "10-19", Male: 3.1, Female: 2.9 },
   { age: "0-9", Male: 2.7, Female: 2.6 },
 ];
+
+/** Satisfaction score (out of 10) by plan with its 95% interval (lo, hi): the bar variant "error-bars". Team has the fewest answers, so the widest interval */
+export const barErrorSample = [
+  { plan: "Free", score: 6.1, lo: 5.7, hi: 6.5 },
+  { plan: "Basic", score: 6.8, lo: 6.4, hi: 7.2 },
+  { plan: "Plus", score: 7.4, lo: 7.0, hi: 7.8 },
+  { plan: "Pro", score: 8.2, lo: 7.6, hi: 8.8 },
+  { plan: "Team", score: 7.9, lo: 6.9, hi: 8.9 },
+];
+export const barErrorSampleKo = /* @__PURE__ */ relabel(barErrorSample, { Free: "무료", Basic: "베이직", Plus: "플러스", Pro: "프로", Team: "팀" });
+/** Display failure rate by supplier (%) for the bar variant "limit": two suppliers past a 5% limit, and Supplier C just under it */
+export const barLimitSample = [
+  { supplier: "Supplier A", rate: 3.1 },
+  { supplier: "Supplier B", rate: 7.8 },
+  { supplier: "Supplier C", rate: 4.2 },
+  { supplier: "Supplier D", rate: 1.9 },
+  { supplier: "Supplier E", rate: 12.5 },
+  { supplier: "Supplier F", rate: 2.6 },
+];
+export const barLimitSampleKo = /* @__PURE__ */ relabel(barLimitSample, { "Supplier A": "A사", "Supplier B": "B사", "Supplier C": "C사", "Supplier D": "D사", "Supplier E": "E사", "Supplier F": "F사" });
 
 export const radialBarSample = [
   { goal: "Revenue", rate: 82 },

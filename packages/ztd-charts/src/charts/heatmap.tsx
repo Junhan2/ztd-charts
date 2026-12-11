@@ -6,7 +6,7 @@ import { roundRectPath } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
 import { lazyArray } from "../core/lazy";
 import type { Mark } from "../core/motion";
-import { colorScaleOf, scaleSwatch, scaleT } from "../core/palette";
+import { colorScaleOf, heatColor, scaleSwatch, scaleT } from "../core/palette";
 import { ScaleLegend } from "../core/scaleLegend";
 import { extent, robustMax } from "../core/scale";
 import { textWidth, truncate } from "../core/text";
@@ -46,6 +46,8 @@ export interface HeatmapProps<T = Row> extends BaseChartProps<T> {
   colorCenter?: number;
   /** Paints in this many discrete steps instead of a smooth scale (2~12). The legend shows each step too */
   colorSteps?: number;
+  /** "heat" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). Default "accent" (the accent colour at different strengths) */
+  colorScale?: "accent" | "heat";
 }
 
 interface CellInfo<T> {
@@ -102,7 +104,7 @@ export function Heatmap<T = Row>(props: HeatmapProps<T>) {
   const top95 = useMemo(() => robustMax(model.vals), [model.vals]);
   const span = Math.max(1e-9, top95 - model.mn) || 1;
   // Color scale options. With a center value, t is -1~1 and the side farther from it (95th percentile) sets the end
-  const scale = useMemo(() => colorScaleOf(props.colorReverse, props.colorCenter, props.colorSteps), [props.colorReverse, props.colorCenter, props.colorSteps]);
+  const scale = useMemo(() => colorScaleOf(props.colorReverse, props.colorCenter, props.colorSteps, props.colorScale), [props.colorReverse, props.colorCenter, props.colorSteps, props.colorScale]);
   const center = scale.center;
   const dev = useMemo(() => (center === undefined ? 0 : Math.max(1e-9, robustMax(Array.from(model.vals, (v) => Math.abs(v - center))))), [model.vals, center]);
   const swatch = (t: number) => scaleSwatch(p, t, 0.08, scale);
@@ -158,7 +160,7 @@ export function Heatmap<T = Row>(props: HeatmapProps<T>) {
   let tip: TooltipData | null = null;
   if (c.active !== null && cells[c.active]) {
     const cl = cells[c.active];
-    tip = { x: x0 + cl.col * cw + cw / 2, y: y0 + cl.row * ch, title: `${model.ys[cl.row]} · ${model.xs[cl.col]}`, rows: [{ label: c.t.value, value: c.fv(cl.value), color: p.paint("accent") }] };
+    tip = { x: x0 + cl.col * cw + cw / 2, y: y0 + cl.row * ch, title: `${model.ys[cl.row]} · ${model.xs[cl.col]}`, rows: [{ label: c.t.value, value: c.fv(cl.value), color: scale.heat ? swatch(cl.t).raw : p.paint("accent") }] };
   }
 
   const prog = useCanvas ? m.get("__p")?.[0] ?? 1 : 1;
@@ -166,6 +168,8 @@ export function Heatmap<T = Row>(props: HeatmapProps<T>) {
     (ctx: CanvasRenderingContext2D, t: number, color: (v: string, fb: string) => string) => {
       const acc = color("--ztd-accent", p.theme.accent);
       const neg = color("--ztd-neutral-strong", p.theme.neutralStrong);
+      // The heat scale in 65 steps, looked up per cell instead of mixed per cell
+      const heat = scale.heat ? Array.from({ length: 65 }, (_, i) => heatColor(p.theme.panel, i / 64)) : null;
       let fill = acc;
       ctx.fillStyle = acc;
       for (const cl of cells) {
@@ -174,14 +178,14 @@ export function Heatmap<T = Row>(props: HeatmapProps<T>) {
         if (o <= 0) continue;
         // Gray below the center value. There can be thousands of cells, so colors are recomputed only when they change
         const k = scaleT(cl.t, scale);
-        const col = k < 0 ? neg : acc;
+        const col = k < 0 ? neg : heat ? heat[Math.round(Math.min(1, k) * 64)] : acc;
         if (col !== fill) ctx.fillStyle = fill = col;
-        ctx.globalAlpha = (0.08 + 0.92 * Math.min(1, Math.abs(k))) * o;
+        ctx.globalAlpha = (heat && k >= 0 ? 1 : 0.08 + 0.92 * Math.min(1, Math.abs(k))) * o;
         ctx.fillRect(x0 + cl.col * cw + gap / 2, y0 + cl.row * ch + gap / 2, Math.max(0.5, cw - gap), Math.max(0.5, ch - gap));
       }
       ctx.globalAlpha = 1;
     },
-    [cells, nx, ny, x0, y0, cw, ch, gap, p.theme.accent, p.theme.neutralStrong, scale],
+    [cells, nx, ny, x0, y0, cw, ch, gap, p.theme.accent, p.theme.neutralStrong, p.theme.panel, scale],
   );
 
   // Text widths are not remeasured on every hover redraw
@@ -194,6 +198,7 @@ export function Heatmap<T = Row>(props: HeatmapProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface={false}
       kind={msg.kind}
       ariaLabel={props.ariaLabel}
       description={desc}

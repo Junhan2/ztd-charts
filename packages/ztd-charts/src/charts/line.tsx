@@ -2,17 +2,20 @@ import { useId, useMemo, type ReactNode } from "react";
 import { AXIS_FONT, AxisPill, fitTickLabels, GridY, HoverLine, thinLabels, yAxisWidth } from "../core/axis";
 import { BrushBand, changeRatio, ExtremeTags, signedPercent, useChartBrush, useZoom, type BrushProps } from "../core/brush";
 import { capTipRows, ChartFrame, Txt } from "../core/ChartFrame";
-import { makeTickFormatter, type DayFirstProps } from "../core/format";
+import { fillClass } from "../core/surface";
+import { isMidnight, makeTickFormatter, type DayFirstProps } from "../core/format";
 import { AnnotationsOver, AnnotationsUnder, annotationYs, describeAnnotations, forecastFrom, forecastX, type Annotation, type AnnotationGeom } from "../core/annotations";
 import { bandBounds, bandPath, bandShape, boundField, isOutside, type BandShape, type BoundField } from "../core/band";
 import { areaPath, linePath, nearestIndex, r2, type Curve } from "../core/geometry";
+import { HATCH_AUTO, HATCH_FORECAST, hatchedText, hatchPick } from "../core/hatch";
+import { Hatch, HatchDefs } from "../core/hatchMark";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
-import { categorical, ramp, swatch, type Swatch } from "../core/palette";
+import { categorical, hatchInk, ramp, swatch, type Swatch } from "../core/palette";
 import { extent, fitDomain, fitLogDomain, scaleLinear, scaleLog, timeTicks } from "../core/scale";
 import { bucketSeries, prepSeries, visibleSeries, xNum, type Aggregate, type SeriesModel, type XType } from "../core/series";
 import { dodgeVertical, textWidth, truncate } from "../core/text";
-import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
+import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData, TooltipRow } from "../core/types";
 import { lazyArray } from "../core/lazy";
 import { useChart, type ChartCtx } from "../core/useChart";
 import { useSync } from "../core/sync";
@@ -41,6 +44,8 @@ const en = {
   where: (label: string, series: string) => `${label} (${series})`,
   /** Description: values at or below 0 left out because of the log scale */
   logDropped: (n: number) => ` ${plural(n, "value")} at or below 0 ${n === 1 ? "is" : "are"} not shown on the log scale.`,
+  /** Description: what is hatched when the hatch option names the forecast range */
+  forecast: "the forecast range",
 };
 const MSG: Record<ChartLang, typeof en> = {
   en,
@@ -56,6 +61,7 @@ const MSG: Record<ChartLang, typeof en> = {
     outside: (n, where) => (n ? ` 범위 밖 ${n}개 지점: ${where}.` : " 범위 밖 지점 없음."),
     where: (label, series) => `${label}(${series})`,
     logDropped: (n) => ` 로그 눈금이라 0 이하 값 ${n}개는 뺐어요.`,
+    forecast: "예측 구간",
   },
 };
 
@@ -95,7 +101,7 @@ export interface XYProps<T = Row> extends BaseChartProps<T>, BrushProps, DayFirs
   baseline?: number;
   /** Color below the reference value with signColors. A theme token or CSS color. Default "neutralStrong" */
   downColor?: string;
-  /** Lower bound field of the range band. For a wide table, an array in the same order as y; for a long table, one field (series from series). Give it together with upper. Not drawn on stacked areas */
+  /** Lower bound field of the range band. For a wide table, an array in the same order as y; for a long table, one field (series from series). With a single y field, an array draws nested bands (a fan), outermost first, each paired with the upper field in the same position. Give it together with upper. Not drawn on stacked areas */
   lower?: Accessor<T, number> | string[];
   /** Upper bound field of the range band. Same shape as lower */
   upper?: Accessor<T, number> | string[];
@@ -148,17 +154,17 @@ function bandStartIndex(m: SeriesModel<unknown>, mode: XYProps["bandFrom"], from
   return i < 0 ? n : i;
 }
 
-/** Band sentence added to the description: the shaded range and, with outside, the number of points outside it and the first five of them. An empty string when nothing is shaded */
-function describeBand<T>(m: SeriesModel<T>, bands: { lo: number[]; hi: number[] }[], names: readonly (readonly [string, string])[], outside: boolean, msg: (typeof MSG)[ChartLang]): string {
+/** Band sentence added to the description: the shaded ranges (each nested band in turn) and, with outside, the number of points outside the outermost band and the first five of them. An empty string when nothing is shaded */
+function describeBand<T>(m: SeriesModel<T>, bands: { lo: number[]; hi: number[] }[][], names: readonly (readonly (readonly [string, string])[])[], outside: boolean, msg: (typeof MSG)[ChartLang]): string {
   // With several series, name the series the range belongs to: "p5 to p95 (Our app)"
   const named = (si: number, text: string) => (m.series.length > 1 && m.series[si] ? msg.where(text, m.series[si]) : text);
-  const ranges = uniq(bands.flatMap((b, si) => (b.lo.some(Number.isFinite) ? [named(si, msg.range(...names[si]))] : [])));
+  const ranges = uniq(bands.flatMap((levels, si) => levels.flatMap((b, j) => (b.lo.some(Number.isFinite) ? [named(si, msg.range(...names[si][j]))] : []))));
   if (!ranges.length) return "";
   const text = msg.band(ranges.join(", "));
   if (!outside) return text;
   let n = 0;
   const where: string[] = [];
-  bands.forEach((b, si) => {
+  bands.forEach(([b], si) => {
     for (let k = 0; k < b.lo.length; k++) {
       if (!isOutside(m.values[si][k], b.lo[k], b.hi[k])) continue;
       n++;
@@ -174,6 +180,11 @@ function boundName(f: unknown, s: number, wide: boolean, fallback: string): stri
   return typeof v === "string" && v ? v : fallback;
 }
 
+/** [lower, upper] fields of each band. A single y with arrays of both draws nested bands, outermost first: the fields in the same position pair up, to the end of the shorter list. Otherwise one band, as given */
+function bandPairs<T>(lower: BoundField<T>, upper: BoundField<T>, wide: boolean): [BoundField<T>, BoundField<T>][] {
+  return !wide && Array.isArray(lower) && Array.isArray(upper) ? lower.slice(0, upper.length).map((f: string, j: number) => [f, upper[j]]) : [[lower, upper]];
+}
+
 export interface LineChartProps<T = Row> extends XYProps<T> {
   /** Show points. "auto" shows them only when there are few points. Default "auto" */
   dots?: boolean | "auto";
@@ -186,6 +197,8 @@ export interface LineChartProps<T = Row> extends XYProps<T> {
 export interface AreaChartProps<T = Row> extends XYProps<T> {
   /** "none" overlapping | "stacked" stacked | "percent" 100% stacked. Default: "stacked" with 2 or more series */
   stack?: "none" | "stacked" | "percent";
+  /** Names of series to draw with diagonal stripes, to set them apart (an estimate, a plan). "forecast" keeps the stripes to the forecast annotation's range (on every series when none is named). "auto" is that range when there is a forecast annotation, otherwise the series whose names mark an estimate ("Forecast", "2025E"). Names that match nothing are ignored. Not drawn on a series split by signColors */
+  hatch?: readonly string[];
 }
 
 interface SeriesDraw {
@@ -199,9 +212,9 @@ interface SeriesDraw {
   idx: number[];
   /** [start, end) within pts for each connected run. Runs break at missing values. [[0, 5], [5, 9]] means two runs, 0~4 and 5~8 */
   spans: (readonly [number, number])[];
-  /** Range band shape. Its top and bottom y values are appended to the motion values */
-  band?: BandShape;
-  /** Points outside the band (positions in pts, outside option) */
+  /** Range band shapes, outermost first (nested bands). Their top and bottom y values are appended to the motion values */
+  bands?: BandShape[];
+  /** Points outside the outermost band (positions in pts, outside option) */
   out?: number[];
 }
 
@@ -220,6 +233,8 @@ function xScaleFor(model: SeriesModel<unknown>, x0: number, x1: number, domain?:
 function XAxis(props: { c: ChartCtx<unknown>; model: SeriesModel<unknown>; xs: (k: number) => number; x0: number; x1: number; y: number; domain?: readonly [number, number]; fixed?: XYProps["xTicks"] }) {
   const { c, model, xs, x0, x1, y, domain } = props;
   const p = c.p;
+  // Dates with no time of day get day ticks even over a day or two. Checked once per model, not on every hover render
+  const dateOnly = useMemo(() => model.type === "date" && model.xnum.every(isMidnight), [model]);
   let ticks: { x: number; label: string }[];
   if (domain && model.type !== "band" && props.fixed) {
     // The ticks as passed in (small multiples pass the same list to every panel)
@@ -232,7 +247,7 @@ function XAxis(props: { c: ChartCtx<unknown>; model: SeriesModel<unknown>; xs: (
     const isDate = model.type === "date";
     const count = Math.max(2, Math.floor((x1 - 6) / (isDate ? 64 : 70)));
     const xf = a >= 1000 && b <= 9999 ? String : makeTickFormatter(undefined, c.locale, Math.max(-a, b));
-    const vals = isDate ? timeTicks(a, b, count, c.locale).map((t) => ({ v: t.t, label: t.label })) : scaleLinear([a, b], [0, 1]).ticks(count).map((v) => ({ v, label: xf(v) }));
+    const vals = isDate ? timeTicks(a, b, count, c.locale, dateOnly).map((t) => ({ v: t.t, label: t.label })) : scaleLinear([a, b], [0, 1]).ticks(count).map((v) => ({ v, label: xf(v) }));
     const canon = scaleLinear([a, b], [6, x1]);
     const real = scaleLinear([a, b], [x0, x1]);
     // The first tick label may extend up to 6px to the left (half the gap between panels), so the first day of the range ("Jan") stays
@@ -242,7 +257,7 @@ function XAxis(props: { c: ChartCtx<unknown>; model: SeriesModel<unknown>; xs: (
     const t1 = model.xnum[model.xnum.length - 1];
     const maxT = Math.max(2, Math.floor((x1 - x0) / 64));
     const sx = scaleLinear([t0, t1], [x0, x1]);
-    const tt = timeTicks(t0, t1, maxT, c.locale);
+    const tt = timeTicks(t0, t1, maxT, c.locale, dateOnly);
     if (tt.length >= 2 && model.keys.length > tt.length) ticks = tt.map((t) => ({ x: sx(t.t), label: t.label }));
     else {
       const centers = model.keys.map((_, k) => xs(k));
@@ -283,7 +298,10 @@ export function lineSwatches(p: Painter, n: number, hi: ReadonlySet<number>, are
   return Array.from({ length: n }, (_, s) => (hi.has(s) ? acc : rest));
 }
 
-function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "line" | "area" }) {
+/** The hatch pieces. AreaChart alone hands them to the shared chart below, so a line chart's bundle carries none of them */
+const AREA_HATCH = { pick: hatchPick, text: hatchedText, ink: hatchInk, Hatch, HatchDefs };
+
+function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "line" | "area"; hatchKit?: typeof AREA_HATCH }) {
   const isArea = props.kind === "area";
   // An area's value is its length from 0, so it has no log scale
   const isLog = !isArea && props.yScale === "log";
@@ -302,6 +320,8 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
   }, [prepped, isLog]);
   const nS = model0.series.length;
   const stackMode = isArea ? props.stack ?? (nS > 1 ? "stacked" : "none") : "none";
+  // Area only: the hatch pieces come with AreaChart
+  const kit = props.hatchKit;
   // The zoomed range (x indices of model0)
   const zoom = useZoom(c.sig);
   const view = zoom.view;
@@ -319,27 +339,35 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
 
   // The x where the forecast annotation starts (shared by the band start and the forecast dashes)
   const fFrom = forecastFrom(props.annotations);
-  // Range band: [lower, upper] values per series (swapped bounds are put back in order; x before bandFrom and missing x are NaN). Not drawn on stacked areas
+  // The series drawn with stripes. With a forecast annotation, "auto" among the names means its range (hatchFore below), and the names themselves are not asked
+  const hasFore = fFrom !== undefined;
+  const hatchKey = props.hatch?.join("\u0001") ?? "";
+  const hatch = useMemo(() => (kit ? kit.pick(hatchKey ? hatchKey.split("\u0001") : undefined, [], model0.series, hasFore ? 0 : -1) : null), [kit, hatchKey, model0, hasFore]);
+  // Range band: [lower, upper] values per series and band, [series][band] (swapped bounds are put back in order; x before bandFrom and missing x are NaN). Not drawn on stacked areas
   const { lower, upper } = props;
+  const wide = Array.isArray(props.y);
+  // One [lower, upper] field pair per band: several for nested bands on a single y, outermost first
+  const pairs = useMemo(() => (lower === undefined || upper === undefined ? [] : bandPairs(lower, upper, wide)), [lower, upper, wide]);
   const bandStart = bandStartIndex(model as SeriesModel<unknown>, props.bandFrom, fFrom);
   // With no bounds to draw (e.g. bandFrom "forecast" without a forecast annotation), it draws exactly like a chart without a band
   const bands = useMemo(() => {
-    if (lower === undefined || upper === undefined || stackMode !== "none") return null;
+    if (!pairs.length || stackMode !== "none") return null;
     // For a wide table, bound fields pair with y by position; computed for all series, then the visible series are picked
-    const b0 = bandBounds(all.rows, lower, upper, Array.isArray(props.y), props.data, bandStart);
+    const levels = pairs.map(([lo, hi]) => bandBounds(all.rows, lo, hi, wide, props.data, bandStart));
+    const b0 = all.series.map((_, s) => levels.map((l) => l[s]));
     const b = model === all ? b0 : keep.map((i) => b0[i]);
     // A log scale cannot draw bounds at or below 0, so the band breaks at that x
     if (isLog)
-      for (const s of b)
+      for (const s of b.flat())
         s.lo.forEach((v, k) => {
           if (!(v > 0 && s.hi[k] > 0)) s.lo[k] = s.hi[k] = Number.NaN;
         });
-    return b.some((s) => s.lo.some(Number.isFinite)) ? b : null;
-  }, [all, model, keep, lower, upper, props.y, props.data, stackMode, bandStart, isLog]);
+    return b.some((s) => s.some((l) => l.lo.some(Number.isFinite))) ? b : null;
+  }, [all, model, keep, pairs, wide, props.data, stackMode, bandStart, isLog]);
   // The extremes of the band values are computed only when the band changes (so 10,000 cells are not pushed into allY every frame)
   const bandYs = useMemo(() => {
     const ys: number[] = [];
-    bands?.forEach((b) => b.lo.forEach((v, k) => Number.isFinite(v) && ys.push(v, b.hi[k])));
+    bands?.flat().forEach((b) => b.lo.forEach((v, k) => Number.isFinite(v) && ys.push(v, b.hi[k])));
     return ys.length ? extent(ys) : ys;
   }, [bands]);
 
@@ -425,9 +453,28 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
       const hs = [...hi][0] ?? 0;
       return centers.map((x, k) => ({ x, y: y(stacked ? stacked.y1[hs][k] : model.values[hs][k]) }));
     },
+    // A note's point: the highlighted series' value at x (the only series when there is one)
+    noteY: (v) => {
+      const hs = hi.size ? [...hi][0] : model.series.length === 1 ? 0 : -1;
+      const n = xn(v);
+      const k = xv ? model.xnum.indexOf(n) : n;
+      if (hs < 0 || k < 0) return null;
+      const val = stacked ? stacked.y1[hs][k] : model.values[hs][k];
+      return Number.isFinite(val) ? y(val) : null;
+    },
+    notePaths: () =>
+      model.series.map((_, si) => ({
+        hi: hi.has(si),
+        pts: centers.flatMap((x, k) => {
+          const val = stacked ? stacked.y1[si][k] : model.values[si][k];
+          return Number.isFinite(val) ? [{ x, y: y(val) }] : [];
+        }),
+      })),
   };
   // Forecast range: the line turns dashed from this x (none when it is outside the data)
   const xf = forecastX(geom, fFrom);
+  // "forecast" among an area's hatch names, or "auto" (the same thing when there is a forecast annotation): the named series, or every series when none is named, are hatched from xf on
+  const hatchFore = !!kit && xf !== null && !!props.hatch?.some((h) => h === HATCH_FORECAST || h === HATCH_AUTO);
   // x in annotation descriptions: the on-screen label ("Mar") when the x is in the data
   const xText = (v: unknown) => {
     const n = xn(v);
@@ -460,12 +507,14 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
       const pts = idx.map((k) => y(val(k)));
       const base = stacked ? idx.map((k) => y(stacked.y0[s][k])) : isArea ? idx.map(() => y(base0)) : undefined;
       const draw: SeriesDraw = { s, name, pts, xs: idx.map((k) => xs(k)), base, sw: colors[s], hi: hi.has(s), idx, spans };
-      const b = bands?.[s];
-      const band = b ? bandShape(xs, b.lo, b.hi, y, maxPts) : null;
-      if (!b || !band) return draw;
-      // Points outside the band are found among the drawn line's points (those left after downsampling)
+      const levels = bands?.[s];
+      // A band with nothing to draw is left out
+      const shapes = levels?.flatMap((b) => bandShape(xs, b.lo, b.hi, y, maxPts) ?? []) ?? [];
+      if (!levels || !shapes.length) return draw;
+      // Points outside the band are found among the drawn line's points (those left after downsampling), against the outermost band
+      const [b] = levels;
       const out = props.outside ? idx.flatMap((k, i) => (isOutside(model.values[s][k], b.lo[k], b.hi[k]) ? [i] : [])) : undefined;
-      return { ...draw, band, out };
+      return { ...draw, bands: shapes, out };
     });
     // xs and y are determined by the values below
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -477,9 +526,9 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
     () =>
       order.map((d, k) => {
         const baseLine = y(base0);
-        // The band's top and bottom y are appended after the line values and move with them (when the data changes, the band slides along with the line)
-        const band = d.band ? [...d.band.top, ...d.band.bottom] : [];
-        const bandParts = d.band ? [d.band.top.length, d.band.bottom.length] : [];
+        // Each band's top and bottom y are appended after the line values and move with them (when the data changes, the band slides along with the line)
+        const band = d.bands?.flatMap((b) => [...b.top, ...b.bottom]) ?? [];
+        const bandParts = d.bands?.flatMap((b) => [b.top.length, b.bottom.length]) ?? [];
         if (isArea) {
           const b = d.base ?? d.pts.map(() => baseLine);
           // Areas fill up from the baseline, and the band rises with them
@@ -497,12 +546,11 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
   // Band text: for each series, build the range text per x and the description sentence from the bound names. A series without a name (a single long-table series) is read by the y field name
   const bandText = useMemo(() => {
     if (!bands) return null;
-    const wide = Array.isArray(props.y);
-    const names = model.series.map((_, si) => [boundName(lower, keep[si], wide, msg.lower), boundName(upper, keep[si], wide, msg.upper)] as const);
-    // Range text for the tooltip, live region and hidden table: " (p5 410 ~ p95 2,300)". The unit goes on the value only. An empty string for an x without a range
-    const range = (si: number, k: number) => (Number.isFinite(bands[si].lo[k]) ? ` (${names[si][0]} ${fmt(bands[si].lo[k])} ~ ${names[si][1]} ${fmt(bands[si].hi[k])})` : "");
-    return { range, unnamed: typeof props.y === "string" ? props.y : undefined, desc: describeBand(model, bands, names, props.outside === true, msg) };
-  }, [bands, props.y, model, keep, lower, upper, msg, fmt, props.outside]);
+    const names = model.series.map((_, si) => pairs.map(([lo, hi]) => [boundName(lo, keep[si], wide, msg.lower), boundName(hi, keep[si], wide, msg.upper)] as const));
+    // Range text of each band for the tooltip, live region and hidden table: " (p5 410 ~ p95 2,300)". The unit goes on the value only. Bands without a range at that x are left out
+    const ranges = (si: number, k: number) => bands[si].flatMap((b, j) => (Number.isFinite(b.lo[k]) ? [` (${names[si][j][0]} ${fmt(b.lo[k])} ~ ${names[si][j][1]} ${fmt(b.hi[k])})`] : []));
+    return { ranges, nested: pairs.length > 1, unnamed: typeof props.y === "string" ? props.y : undefined, desc: describeBand(model, bands, names, props.outside === true, msg) };
+  }, [bands, pairs, wide, props.y, model, keep, msg, fmt, props.outside]);
   const events: ChartEvent<T>[] = useMemo(() => {
     // Hiding every series gives an empty chart (the empty-state text is read, as with bars and scatter)
     if (!model.series.length) return [];
@@ -510,7 +558,7 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
     // Same order as the tooltip: the value, then the range
     const line = (s: string, si: number, k: number) => {
       const name = s || bandText?.unnamed;
-      return `${name ? `${name} ` : ""}${fv(rowVals[si][k])}${bandText?.range(si, k) ?? ""}`;
+      return `${name ? `${name} ` : ""}${fv(rowVals[si][k])}${bandText?.ranges(si, k).join("") ?? ""}`;
     };
     return lazyArray(model.keys.length, (k) => {
       const v = rowVals[hs]?.[k];
@@ -553,18 +601,23 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
   if (activeK !== null && model.keys[activeK] !== undefined && !brush.dragging) {
     // The 100% stack share is also stacked from that row's values by the same rule (without downsampling it matches the plotted share)
     const share = stackMode === "percent" ? stack(rowVals.map((r) => [r[activeK]]), "expand") : null;
+    const faint = { fontWeight: 500, color: p.paint("muted") };
+    // Nested bands: each band's range on a line of its own under the value, kept with its row (the row cap counts series)
+    const sub = new Map<TooltipRow, TooltipRow[]>();
     const rows = model.series
       .map((s, si) => ({ s, si, v: rowVals[si][activeK] }))
       .filter((r) => Number.isFinite(r.v))
       .sort((a, b) => b.v - a.v)
       .map((r) => {
-        // The range follows the value, muted: "820ms (p5 410 ~ p95 2,300)"
-        const range = bandText?.range(r.si, activeK);
+        // One band: the range follows the value, muted: "820ms (p5 410 ~ p95 2,300)"
+        const ranges = bandText?.ranges(r.si, activeK) ?? [];
         const value = share ? `${Math.round(share.y1[r.si][0] - share.y0[r.si][0])}% · ${c.fv(r.v)}` : c.fv(r.v);
-        return { label: r.s || bandText?.unnamed || c.t.value, value: range ? <>{value}<span style={{ fontWeight: 500, color: p.paint("muted") }}>{range}</span></> : value, color: toneOf(r.si, r.v), strong: hi.has(r.si) };
+        const row = { label: r.s || bandText?.unnamed || c.t.value, value: ranges.length && !bandText?.nested ? <>{value}<span style={faint}>{ranges[0]}</span></> : value, color: toneOf(r.si, r.v), strong: hi.has(r.si) };
+        if (bandText?.nested) sub.set(row, ranges.map((t) => ({ value: <span style={faint}>{t}</span> })));
+        return row;
       });
     const yy = Math.min(...model.series.map((_, si) => (stacked ? y(stacked.y1[si][activeK]) : Number.isFinite(model.values[si][activeK]) ? y(model.values[si][activeK]) : H)));
-    tip = { x: xs(activeK), y: Math.max(top, yy), title: model.labels[activeK], rows: capTipRows(rows, c.t.more) };
+    tip = { x: xs(activeK), y: Math.max(top, yy), title: model.labels[activeK], rows: capTipRows(rows, c.t.more).flatMap((row) => [row, ...(sub.get(row) ?? [])]) };
   }
 
   const onMove = (px: number) => {
@@ -633,7 +686,7 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
   const dots = props.dots ?? "auto";
   const showDots = dots === true || (dots === "auto" && !isArea && model.keys.length <= 16);
   const kindName = isArea ? msg.area : msg.line;
-  const desc = props.description ?? `${kindName}. ${msg.desc(model.series.length, model.series.filter(Boolean).join(", ") || c.t.value, model.labels[0] ?? "", model.labels[model.labels.length - 1] ?? "", model.keys.length)}.${bandText?.desc ?? ""}${describeAnnotations(props.annotations, c.lang, c.fv, xText)}${logDropped ? msg.logDropped(logDropped) : ""}`;
+  const desc = props.description ?? `${kindName}. ${msg.desc(model.series.length, model.series.filter(Boolean).join(", ") || c.t.value, model.labels[0] ?? "", model.labels[model.labels.length - 1] ?? "", model.keys.length)}.${bandText?.desc ?? ""}${describeAnnotations(props.annotations, c.lang, c.fv, xText)}${logDropped ? msg.logDropped(logDropped) : ""}${kit && (hatch || hatchFore) ? kit.text(c.lang, [...(hatch?.names ?? []), ...(hatchFore ? [msg.forecast] : [])]) : ""}`;
 
   const pieces: ReactNode[] = [];
   // Bands go in one layer under all lines (so they do not cover other series' lines)
@@ -660,12 +713,13 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
       const col = sign && yy > yb ? down : d.sw.fill;
       return <circle key={i} cx={xx} cy={yy} r={d.hi ? 3 : 2.2} fill={d.hi ? col : p.paint("panel")} stroke={col} strokeWidth={d.hi ? 0 : 1.4} opacity={opacity} />;
     };
-    if (d.band) {
-      // Motion values: [progress, line y…, (area base y…), band top y…, band bottom y…]
-      const o = 1 + (isArea ? 2 * n : n);
-      const nb = d.band.top.length;
-      bandLayer.push(<path key={it.key} d={bandPath(d.band, v.slice(o, o + nb), v.slice(o + nb, o + 2 * nb), curve)} fill={d.sw.fill} opacity={0.16 * draw * (it.exiting ? 0.4 : 1)} />);
-    }
+    // Motion values: [progress, line y…, (area base y…), then each band's top y… and bottom y…, outermost first]. Inner bands lie over outer ones, so the middle reads darker
+    let o = 1 + (isArea ? 2 * n : n);
+    d.bands?.forEach((b, j) => {
+      const nb = b.top.length;
+      bandLayer.push(<path key={`${it.key}|${j}`} d={bandPath(b, v.slice(o, o + nb), v.slice(o + nb, o + 2 * nb), curve)} fill={d.sw.fill} opacity={0.16 * draw * (it.exiting ? 0.4 : 1)} />);
+      o += 2 * nb;
+    });
     // Points outside the band: a series-colored dot with a background-colored ring, so it shows even on top of the line
     const outsideDots = (opacity: (i: number) => number) =>
       d.out?.map((i) => {
@@ -676,7 +730,10 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
       const bs = v.slice(1 + n, 1 + 2 * n);
       const bottomPts = d.xs.map((xx, i) => [xx, bs[i] ?? y(base0)] as [number, number]);
       const lp = lines.join("");
-      const fills = sign ? (["up", "dn"] as const).map((t) => <path key={t} d={signArea} fill={t === "up" ? d.sw.fill : down} opacity={0.5} clipPath={`url(#${gid}${t})`} />) : <path d={areaD(bottomPts)} fill={d.sw.fill} opacity={stackMode === "none" ? (d.hi ? 0.5 : 0.28) : 1} />;
+      const ad = sign ? "" : areaD(bottomPts);
+      // With "forecast" the stripes keep to the clip region that dashes the lines from the forecast on
+      const stripes = kit && ad && (hatch ? hatch.names.includes(d.name) : hatchFore) ? <kit.Hatch d={ad} color={kit.ink(p, d.sw)} className={fillClass(p.theme)} /> : null;
+      const fills = sign ? (["up", "dn"] as const).map((t) => <path key={t} d={signArea} className={fillClass(p.theme)} fill={t === "up" ? d.sw.fill : down} opacity={0.5} clipPath={`url(#${gid}${t})`} />) : <path d={ad} className={fillClass(p.theme)} fill={d.sw.fill} opacity={stackMode === "none" ? (d.hi ? 0.5 : 0.28) : 1} />;
       const stroke = (dashed: boolean) =>
         (sign ? (["up", "dn"] as const) : ([null] as const)).map((t) => (
           <path key={t ?? "s"} d={lp} fill="none" stroke={t === "dn" ? down : stackMode === "none" ? d.sw.fill : p.paint("panel")} strokeWidth={stackMode === "none" ? (d.hi ? 2.2 : 1.4) : 1.2} strokeLinejoin="round" strokeDasharray={dashed ? "5 4" : undefined} opacity={Math.min(1, draw * 1.4)} clipPath={t ? `url(#${gid}${t})` : undefined} />
@@ -684,6 +741,7 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
       pieces.push(
         <g key={it.key} opacity={it.exiting ? 0.4 : 1}>
           {fills}
+          {hatchFore && stripes ? <g clipPath={`url(#${gid}post)`}>{stripes}</g> : stripes}
           {xf !== null ? (
             <>
               <g clipPath={`url(#${gid}pre)`}>{stroke(false)}</g>
@@ -783,6 +841,7 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
         ) : null
       }
     >
+      {kit && (hatch || hatchFore) ? <kit.HatchDefs /> : null}
       {props.yLabel && showY ? (
         <Txt x={left} y={6} anchor="start" size={10.5} fill={p.paint("muted")}>
           {props.yLabel}
@@ -840,7 +899,7 @@ export function LineChart<T = Row>(props: LineChartProps<T>) {
 
 /** Area chart: cumulative totals and changes in composition (stacked, 100% stacked) */
 export function AreaChart<T = Row>(props: AreaChartProps<T>) {
-  return <XYChart {...props} kind="area" />;
+  return <XYChart {...props} kind="area" hatchKit={AREA_HATCH} />;
 }
 
 export { xScaleFor, XAxis };

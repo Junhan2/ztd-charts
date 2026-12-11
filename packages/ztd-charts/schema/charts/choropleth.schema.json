@@ -89,6 +89,14 @@
           "minimum": 2,
           "maximum": 12
         },
+        "colorScale": {
+          "description": "\"heat\" colours cells from pale yellow to dark red, for data that is literally warm or intense (temperature, load, risk). \"accent\" uses the accent colour at different strengths. The legend, tooltip and text on cells follow, and so do the number and level chip of a card drawn from the spec",
+          "default": "accent",
+          "enum": [
+            "accent",
+            "heat"
+          ]
+        },
         "ranking": {
           "description": "Ranked list of the highest and lowest regions beside the map. \"auto\" shows it when the chart is at least 600px wide",
           "default": "auto"
@@ -225,6 +233,9 @@
     },
     "theme": {
       "$ref": "#/$defs/theme"
+    },
+    "look": {
+      "$ref": "#/$defs/look"
     }
   },
   "additionalProperties": false,
@@ -366,12 +377,26 @@
                       "dash",
                       "circle"
                     ]
+                  },
+                  "hatch": {
+                    "type": "boolean"
+                  },
+                  "hollow": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
               }
             }
           ]
+        },
+        "legendPosition": {
+          "enum": [
+            "below",
+            "beside"
+          ],
+          "default": "below",
+          "description": "\"below\" (default) puts the legend on its own rows under the subtitle, starting at the left. \"beside\" puts it to the right of the subtitle while it fits on that row"
         },
         "sample": {
           "anyOf": [
@@ -441,6 +466,55 @@
           }
         }
       ]
+    },
+    "look": {
+      "type": "object",
+      "description": "A mood, step, place and brand colour applied over theme. For example { \"mood\": \"print\", \"step\": 2, \"place\": \"report\" }",
+      "properties": {
+        "mood": {
+          "enum": [
+            "print",
+            "night"
+          ],
+          "description": "\"print\" (off-white sheet) or \"night\" (deep ink). Without it the theme's tokens are used"
+        },
+        "step": {
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "1 draws colours and shapes only (default). 2 also lays a surface on the data marks (print grain, night gradient)"
+        },
+        "place": {
+          "enum": [
+            "daily",
+            "report",
+            "story",
+            "poster"
+          ],
+          "description": "Where the chart is seen. \"daily\" (a screen looked at every day) stays flat even at step 2, unless surface is named"
+        },
+        "accent": {
+          "type": "string",
+          "description": "Brand colour that replaces the accent, such as \"#E4572E\". Accent text, text on the accent and the tint are derived from it with the contrast rules kept"
+        },
+        "palette": {
+          "enum": [
+            "tints"
+          ],
+          "description": "\"tints\" turns the grey fills (other items) into lighter shades of the accent, so the chart reads as one hue in several strengths. Without it they stay grey"
+        },
+        "surface": {
+          "enum": [
+            "gradient",
+            "grain",
+            "dither"
+          ],
+          "description": "The surface at step 2 in place of the mood's own: \"gradient\", \"grain\" or \"dither\" (a fine dot screen in each mark's own colour, fading toward its base). No effect at step 1. In a daily place, naming it turns the surface on"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

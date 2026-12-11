@@ -98,6 +98,22 @@ describe("SymbolMap", () => {
     expect(cs.slice(1).every((c) => !c.fill.includes("accent"))).toBe(true);
     expect(h).not.toMatch(/NaN|Infinity|undefined/);
   });
+  it('shape "spike" draws an upright triangle per place instead of circles: height from zero follows the value, north to south with the highlight last, each with a 10px hit area', () => {
+    const h = r(<SymbolMap data={symbolMapSample} size="users" label="city" shape="spike" width={720} animate={false} />);
+    expect(h).not.toContain("<circle");
+    const spikes = [...h.matchAll(/<path d="M([-\d.]+) ([-\d.]+)L([-\d.]+) ([-\d.]+)L([-\d.]+) ([-\d.]+)Z" fill="([^"]+)" fill-opacity/g)].map((m) => ({ base: +m[2], height: +m[2] - +m[4], fill: m[7] }));
+    expect(spikes).toHaveLength(15);
+    expect(h.match(/stroke="transparent" stroke-width="10"/g)).toHaveLength(15);
+    // Height ratio = value ratio (heights are rounded to 0.1px)
+    const hs = spikes.map((s) => s.height).sort((a, b) => b - a);
+    const vs = symbolMapSample.map((d) => d.users).sort((a, b) => b - a);
+    hs.forEach((x, i) => expect(x / hs[0]).toBeCloseTo(vs[i] / vs[0], 2));
+    // Bases go down the map, so southern spikes cover northern ones; the largest place (Tokyo, accent) comes last
+    const rest = spikes.slice(0, -1).map((s) => s.base);
+    expect(rest).toEqual([...rest].sort((a, b) => a - b));
+    expect(spikes[14].fill).toContain("accent");
+    expect(h).not.toMatch(/NaN|Infinity|undefined/);
+  });
   it("puts circles in the right place: east of London is Tokyo, Sydney is south and east, São Paulo is south and west", () => {
     draw([]);
     const cs = circles(r(<SymbolMap data={symbolMapSample} size="users" label="city" width={720} animate={false} />));

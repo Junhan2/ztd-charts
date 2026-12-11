@@ -110,7 +110,7 @@ export function BulletChart<T = Row>(props: BulletChartProps<T>) {
   const desc = props.description ?? `${msg.kind}. ${rows.map((r) => `${r.label} ${fvx(r.value)}${Number.isFinite(r.target) ? msg.withTarget(c.fv(r.target)) : ""}`).join(", ")}.`;
 
   return (
-    <ChartFrame c={c} kind={msg.kind} ariaLabel={props.ariaLabel} description={desc} events={events} tip={tip} renderTip={props.tooltip} className={props.className} style={props.style} theme={props.theme}>
+    <ChartFrame c={c} surface={false} kind={msg.kind} ariaLabel={props.ariaLabel} description={desc} events={events} tip={tip} renderTip={props.tooltip} className={props.className} style={props.style} theme={props.theme}>
       {m.items.map((it) => {
         const r = it.data;
         // Rows follow the current order (r.i). m.items keeps the order items first appeared in, so it drifts when the data order changes.

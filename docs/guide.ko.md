@@ -33,7 +33,7 @@ const rows = [{ stage: "방문", users: 10000 }, { stage: "구매", users: 760 }
 </ChartGrid>
 ```
 
-- `ChartCard`: `number`, `title`, `subtitle`, `legend`(배열이나 노드), `replay`(다시 재생 버튼, 안쪽 차트가 알아서 다시 재생), `takeaway`, `level`, `sample`("예시 데이터"), `actions`.
+- `ChartCard`: `number`, `title`, `subtitle`, `legend`(배열이나 노드), `legendPosition`(기본값 `"below"`는 범례를 부제 아래 왼쪽부터, `"beside"`는 부제 오른쪽에 둬요), `replay`(다시 재생 버튼, 안쪽 차트가 알아서 다시 재생), `takeaway`, `level`, `sample`("예시 데이터"), `actions`.
 - `ChartGrid`: `columns`(기본 2), `gap`, `minColumnWidth`(기본 320). 미디어 쿼리 없이 CSS만으로 접혀요. `sync`를 켜면 안의 라인, 영역, 막대, 캔들스틱 차트가 묶여요. 하나를 짚으면 나머지도 같은 x를 짚어요(키로 맞추고, 키 꼴이 다르면 축 이름표로 맞춰요). 그리드 밖의 차트는 같은 `syncId`로 묶어요.
 - `ChartState`: `loading`, `error`, `empty`, `onRetry`. 차트와 같은 높이로 스켈레톤, 오류와 다시 시도, 빈 상태를 보여줘요.
 - `StatCard`: 큰 숫자, 변화 배지, 추세선을 담은 지표 카드예요. `label`, `data`, `x`, `y`, `format`, `unit`, `note`를 받아요. `value`와 `delta`를 주지 않으면 마지막 값과 첫 값 대비 변화율을 보여 줘요. 이탈률처럼 줄어야 좋은 지표는 `better="down"`을 써요. 추세선에 마우스를 올리거나 Tab으로 들어가 화살표로 옮기면 큰 숫자와 아래 글이 그 점의 값과 날짜로 바뀌어요.
@@ -74,6 +74,30 @@ import { ThemeProvider } from "ztd-charts";
 | `neutral` / `neutralStrong` / `neutralSoft` | #3A414A / #5F6772 / #262B31 | #D5DAE0 / #9AA3AE / #EEF1F4 | 나머지 채움, 트랙 |
 
 `dim`은 카드 바탕 위에서 다크 2.95:1, 라이트 1.97:1이라 작은 글자에 쓰면 WCAG AA(4.5:1)에 못 미쳐요. 그래서 글자에는 `muted`를 쓰고 `dim`은 선에만 써요. 라이트 `accent`(#0B8FD8)는 흰 바탕 위 도형 기준(3:1)에 맞춘 색이라 글자에는 더 진한 `accentText`(#006DA8)를 써요. 다크의 라임은 먹색 위 글자로도 충분히 밝아서 두 값이 같아요. 강조색 위 글자(`onAccent`), ink 도형 위 글자(`onInk`)도 따로 있어요. 카드 모서리는 18px, 코드 블록은 14px로 랜딩의 겹친 모서리(28/18/14)를 따르고, 작은 칸은 4px예요.
+
+### Minimal 프리셋
+
+`minimalLightTheme`·`minimalDarkTheme`은 인디고 강조색에 차가운 회색(슬레이트)을 짝지은 테마예요. 회색 도형(`neutral`)과 보조선(`dim`)이 카드 바탕 위에서 3:1을 넘어 WCAG 1.4.11의 도형 기준을 지켜요. 기본 테마는 이 둘을 더 옅게 둬요. 모서리는 기본 테마와 같아요.
+
+```tsx
+import { ThemeProvider, minimalLightTheme, minimalDarkTheme } from "ztd-charts";
+
+<ThemeProvider theme={minimalLightTheme}>…</ThemeProvider>
+<ThemeProvider theme={minimalDarkTheme}>…</ThemeProvider>
+```
+
+스펙에서는 같은 객체를 `theme`에 넣어요. 예: `renderSpecToSVG({ ...spec, theme: minimalLightTheme })`.
+
+| 토큰 | Minimal 다크 | Minimal 라이트 |
+|---|---|---|
+| `accent` / `accentText` | #818CF8 / #818CF8 | #4F46E5 / #4338CA |
+| `onAccent` | #14171B | #FFFFFF |
+| `accent2` / `accent3` | #38BDF8 / #34D399 | #0284C7 / #059669 |
+| `dim` | #6B7480 | #87919E |
+| `neutral` / `neutralStrong` / `neutralSoft` | #5F6772 / #7D8794 / #262B31 | #8B95A3 / #616B78 / #EEF1F4 |
+| `onNeutralStrong` | #14171B | #FFFFFF |
+
+나머지 토큰은 기본 다크·라이트 테마와 같아요.
 
 ## 애니메이션과 인터랙션
 
@@ -161,7 +185,7 @@ export function Revenue() {
 
 빠진 값은 `null`, `NaN`, CSV의 빈 칸, 그 x에 그 계열의 행이 없는 경우예요. 0.5부터 라인 차트와 쌓지 않은 영역 차트는 빠진 값에서 선과 면을 끊고, 이웃 없이 혼자 남은 점은 점으로 그려요. 데이터에 없는 값을 그리지 않으려고요. `connectNulls`(JSON 스펙에서는 `options.connectNulls`)를 켜면 예전처럼 이웃 점을 이어요. 쌓은 영역은 그대로예요: 빠진 값을 0으로 쌓아요.
 
-예시 코드는 [examples/data/](../examples/data)에 있어요(REST, CSV, Supabase, Google Sheets, Postgres API). 문서 사이트 ["데이터 연결" 페이지](https://charts.ztd.app/docs/data/)에서 직접 동작을 볼 수 있고, Google Sheets 주소를 붙여 넣어 볼 수도 있어요.
+예시 코드는 [examples/data/](../examples/data)에 있어요(REST, CSV, Supabase, Google Sheets, Postgres API). 문서 사이트 ["데이터 연결" 페이지](https://charts.ztd.app/data/)에서 직접 동작을 볼 수 있고, Google Sheets 주소를 붙여 넣어 볼 수도 있어요.
 
 ## JSON 스펙
 
@@ -183,6 +207,7 @@ export function Revenue() {
 - 레지스트리 글은 영어가 기본이에요. 한국어 이름, 설명, 예시는 `chartsIn("ko")`나 `localizeDef(def, "ko")`, 한국어 예시 데이터는 `...SampleKo`(`barSampleKo` …), 한국어 메시지는 `validateSpec(spec, { lang: "ko" })`, `suggestCharts(rows, { lang: "ko" })`로 받아요. 묶음과 수준 이름은 `GROUPS`, `LEVELS`에 두 언어로 있어요.
 - 서버 렌더는 `ztd-charts/server`: `renderSpecToSVG`(PNG 변환용 독립 SVG, ChartCard 포함), `renderSpecToHTML`, `resolveSpecData`.
 - `validateSpec(spec, { lang: "ko" })`은 틀린 필드에 비슷한 이름을 알려줘요: `"revenu" 필드가 데이터에 없어요. "revenue"인가요?`
+- 컴포넌트도 개발 빌드에서는 같은 안내를 브라우저 콘솔에 남겨요: `ztd-charts: the x field "mnth" is not in the data. Did you mean "month"?`. 운영 빌드에는 이 검사가 들어가지 않아요.
 
 ### 작은 여러 개 (`facet`)
 
@@ -200,7 +225,7 @@ export function Revenue() {
 ```
 
 - `facet.by`: 나눌 필드. 값마다 패널 하나이고 값이 처음 나오는 순서예요. 24개까지 그리고, 값이 더 많으면 앞의 24개만 그리면서 `validateSpec`이 몇 개가 빠졌는지 경고해요.
-- `facet.columns`: 한 줄 패널 수의 최대값. 없으면 패널 폭 140px 이상으로 들어가는 만큼(390px 휴대폰 폭에서 두 칸)이고, 마지막 줄에 패널이 혼자 남지 않게 고르게 나눠요.
+- `facet.columns`: 한 줄 패널 수의 최대값. 없으면 패널 폭 140px 이상으로 들어가는 만큼(390px 휴대폰 폭에서 두 칸, 줄 이름과 라벨 자리가 필요한 가로 막대는 300px 이상)이고, 마지막 줄에 패널이 혼자 남지 않게 고르게 나눠요.
 - `facet.scale`: `"shared"`(기본)면 값 범위를 모든 행으로 한 번 재고, 날짜나 숫자 x면 x 범위도 그렇게 재서 패널끼리 높이를 견줄 수 있어요. 값 축 글자는 첫 열에만, x 글자는 맨 아래 줄에만 둬요. `"free"`면 패널마다 자기 데이터에 맞추고 축 글자를 모두 그려서, 패널끼리 잘못 견주지 않게 해요.
 - `line`, `area`, `bar`, `scatter`에서 써요. 다른 차트면 `validateSpec`이 이 넷을 적은 오류를 돌려줘요.
 - `options.highlight`가 facet 값이면 그 패널을 강조색으로, 나머지 패널을 무채색으로 그려요. 다른 highlight 값은 패널마다 그대로 넘겨요.
@@ -237,7 +262,7 @@ npx ztd-charts-cli suggest sales.csv --out-dir charts
 
 안내 문구, 차트 글자, 숫자 형식은 영어가 기본이에요. 명령 앞뒤 어디든 `--locale ko`를 붙이면 한국어로 바뀌어요.
 
-프로젝트에 설치하면(`npm i -D ztd-charts-cli`) 명령 이름은 `ztd-charts`예요. 설치하지 않았다면 `npx ztd-charts-cli`로 실행해 주세요. `npx ztd-charts`는 명령이 없는 차트 라이브러리 패키지를 받아요. PNG는 [resvg](https://github.com/yisibl/resvg-js)로 그려요. 패키지에 Pretendard가 들어 있어서 글꼴이 없는 컴퓨터에서도 글자가 보여요. `--font path.otf`나 `ZTD_CHARTS_FONT_DIR`을 주면 그 글꼴을 대신 써요.
+프로젝트에 설치하면(`npm i -D ztd-charts-cli`) 명령 이름은 `ztd-charts`예요. 설치하지 않았다면 `npx ztd-charts-cli`로 실행해 주세요. `npx ztd-charts`는 명령이 없는 차트 라이브러리 패키지를 받아요. pnpm이나 bun에서는 `pnpm dlx ztd-charts-cli`나 `bunx ztd-charts-cli`로 실행하고, `pnpm add -D ztd-charts-cli`나 `bun add -d ztd-charts-cli`로 설치해요. PNG는 [resvg](https://github.com/yisibl/resvg-js)로 그려요. 패키지에 Pretendard가 들어 있어서 글꼴이 없는 컴퓨터에서도 글자가 보여요. `--font path.otf`나 `ZTD_CHARTS_FONT_DIR`을 주면 그 글꼴을 대신 써요.
 
 ## MCP 서버
 
@@ -279,6 +304,8 @@ Cursor(`.cursor/mcp.json` 또는 `~/.cursor/mcp.json`):
 }
 ```
 
+pnpm이나 bun에서는 `claude mcp add`의 `--` 뒤에 `pnpm dlx ztd-charts-mcp`나 `bunx ztd-charts-mcp`를 쓰고, JSON에는 `"command": "pnpm", "args": ["dlx", "ztd-charts-mcp"]`나 `"command": "bunx", "args": ["ztd-charts-mcp"]`를 넣어요.
+
 저장소에서 바로 쓰려면 `pnpm build`를 실행한 뒤 `"command": "node", "args": ["<저장소>/packages/mcp/dist/index.js"]`로 등록해요.
 
 ## AI 스킬
@@ -287,7 +314,7 @@ Cursor(`.cursor/mcp.json` 또는 `~/.cursor/mcp.json`):
 
 ## 문서 사이트
 
-[charts.ztd.app/docs](https://charts.ztd.app/docs/)에서 볼 수 있고, 랜딩 페이지는 [charts.ztd.app](https://charts.ztd.app/)이에요.
+[charts.ztd.app](https://charts.ztd.app/)에서 랜딩 페이지, [차트 갤러리](https://charts.ztd.app/charts/), [문서](https://charts.ztd.app/docs/)를 볼 수 있어요.
 
 갤러리(2칸, 3칸, 다크, 라이트, 묶음 필터, 모두 다시 재생), 예시 대시보드 5개(SaaS 대시보드, 마케팅 퍼널 리포트, 투자 포트폴리오, 제품 리텐션 분석, 운영/인프라 모니터링), 차트 페이지(직접 만져 보기, 데이터 바꾸기, 프롭 표, React, JSON, CLI 코드), 데이터 연결, 문서, 플레이그라운드, 1만 점 스트레스(`/qa/stress/`)가 있어요.
 

@@ -3,8 +3,10 @@ import { overrideVars } from "../theme/context";
 import { CardTitleContext } from "./cardTitle";
 import type { ChartTheme } from "../theme/tokens";
 import { ensureBaseStyles } from "./css";
+import { surfaceKey, surfaceOf } from "./surface";
 import { useIsoLayoutEffect } from "./env";
 import type { ChartMessages } from "./i18n";
+import { truncate } from "./text";
 import type { ChartCtx } from "./useChart";
 import type { ChartEvent, TooltipData, TooltipRow } from "./types";
 
@@ -14,7 +16,7 @@ export interface ChartFrameProps<T> {
   kind: string;
   ariaLabel?: string;
   description: string;
-  /** Message shown when there is nothing to draw (default "No data."). Tells why data that exists cannot be drawn */
+  /** Message shown, in the chart and its description, when there is nothing to draw (default "No data."). Tells why data that exists cannot be drawn */
   emptyText?: string;
   events: ChartEvent<T>[];
   tip: TooltipData | null;
@@ -39,6 +41,10 @@ export interface ChartFrameProps<T> {
   underlay?: ReactNode;
   /** Turns off keyboard navigation */
   noNav?: boolean;
+  /** The chart draws its own empty state (skyline), so the empty text does not take its drawing's place */
+  ownEmpty?: boolean;
+  /** How the theme's mark surface applies: "y" (default) fades marks toward their bottom, "x" along their length (horizontal bars), false keeps marks flat (charts that encode a value by colour) */
+  surface?: "x" | "y" | false;
 }
 
 const MAX_TABLE_ROWS = 60;
@@ -216,6 +222,12 @@ export function ChartFrame<T>(props: ChartFrameProps<T>) {
   const onUp = inSvg(props.onPointerUp);
 
   const vars = overrideVars(props.theme);
+  // Only a non-flat surface adds a class, defs and style, so flat output stays as it was
+  const surface = props.surface === false ? null : surfaceOf(c.p.theme);
+  const surfaceAxis = props.surface || undefined;
+  const surfaceCls = surface ? surfaceKey(surface, surfaceAxis) : "";
+  // The block comes with the theme (withSurface, lookTheme), so a chart without a surface does not load it
+  const DrawSurface = c.p.theme.drawSurface;
   return (
     <div
       ref={c.ref}
@@ -241,7 +253,7 @@ export function ChartFrame<T>(props: ChartFrameProps<T>) {
     >
       {c.pending ? null : props.underlay}
       <svg
-        className="ztd-svg"
+        className={surface ? `ztd-svg ${surfaceCls}` : "ztd-svg"}
         role="img"
         aria-labelledby={`${titleId} ${descId}`}
         viewBox={`0 0 ${Math.max(1, Math.round(c.width * 10) / 10)} ${Math.max(1, Math.round(c.height * 10) / 10)}`}
@@ -255,8 +267,23 @@ export function ChartFrame<T>(props: ChartFrameProps<T>) {
       >
         <title id={titleId}>{label}</title>
         <desc id={descId}>{count || c.description !== undefined ? props.description : props.emptyText ?? c.t.empty}</desc>
-        {props.defs && !c.pending ? <defs>{props.defs}</defs> : null}
-        {c.pending ? null : props.children}
+        {/* The surface shares the defs slot, so the children after it keep their positions (and useId values) */}
+        {surface && DrawSurface && !c.pending ? (
+          <>
+            <DrawSurface surface={surface} axis={surfaceAxis} />
+            {props.defs ? <defs>{props.defs}</defs> : null}
+          </>
+        ) : props.defs && !c.pending ? (
+          <defs>{props.defs}</defs>
+        ) : null}
+        {/* With no items, the empty-state text takes the drawing's place: no axis made up for missing data (0 to 1), no blank card */}
+        {c.pending ? null : count || props.ownEmpty ? (
+          props.children
+        ) : (
+          <Txt x={c.width / 2} y={c.height / 2} anchor="middle" size={12} fill={c.p.paint("muted")}>
+            {truncate(props.emptyText ?? c.t.empty, c.width - 16, 12)}
+          </Txt>
+        )}
       </svg>
       {c.pending ? null : props.overlay}
       {tip ? (

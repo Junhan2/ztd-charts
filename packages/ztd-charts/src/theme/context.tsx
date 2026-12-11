@@ -40,6 +40,13 @@ export interface ThemeProviderProps {
   children?: ReactNode;
 }
 
+/** Passes `theme` to the charts below with no wrapper element and no CSS variables, for a theme that differs from its parent only outside the colour tokens */
+export function ThemeOverride({ theme, children }: { theme: ChartTheme; children?: ReactNode }) {
+  const parent = useContext(ThemeContext);
+  const value = useMemo(() => ({ ...parent, theme }), [parent, theme]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 /** Sets the theme and passes `--ztd-*` CSS variables down to descendants */
 export function ThemeProvider(props: ThemeProviderProps) {
   const parent = useContext(ThemeContext);

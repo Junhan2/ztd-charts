@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { GridY, yAxisWidth } from "../core/axis";
 import { ChartFrame, Txt } from "../core/ChartFrame";
 import { roundRectPath, sum } from "../core/geometry";
+import { onDots } from "../core/hatchMark";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { categorical, type Swatch } from "../core/palette";
@@ -143,11 +144,15 @@ export function MarimekkoChart<T = Row>(props: MarimekkoChartProps<T>) {
           <g key={it.key} className="ztd-mark" opacity={it.exiting ? 0.5 : c.dim(k)} onPointerEnter={(e) => c.setActive(k, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(k)}>
             <path d={roundRectPath(x0, yb, w, h, corners)} fill={sg.sw.fill} stroke={p.paint("panel")} strokeWidth={h > 2 ? 1.5 : 0} />
             {c.active === k && c.via === "keyboard" ? <path d={roundRectPath(x0 + 1, yb + 1, w - 2, h - 2, 3)} fill="none" stroke={sg.sw.text} strokeWidth={2} /> : null}
-            {c.showLabels && fits ? (
-              <Txt x={x0 + w / 2} y={yb + h / 2} anchor="middle" size={12} weight={700} fill={sg.sw.text} opacity={m.fade(sg.col * stg + 380, 260)}>
-                {text}
-              </Txt>
-            ) : null}
+            {c.showLabels && fits
+              ? onDots(
+                  p.theme,
+                  sg.sw.fill,
+                  <Txt x={x0 + w / 2} y={yb + h / 2} anchor="middle" size={12} weight={700} fill={sg.sw.text} opacity={m.fade(sg.col * stg + 380, 260)}>
+                    {text}
+                  </Txt>,
+                )
+              : null}
           </g>
         );
       })}

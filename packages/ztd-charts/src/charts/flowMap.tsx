@@ -574,11 +574,6 @@ export function FlowMap<T = Row>(props: FlowMapProps<T>) {
         ) : undefined
       }
     >
-      {missingMap ? (
-        <Txt x={W / 2} y={H / 2} anchor="middle" size={12} fill={p.paint("muted")}>
-          {truncate(mapNotLoaded(missingMap, c.lang), W - 16, 12)}
-        </Txt>
-      ) : null}
       {frame && layout ? (
         <g key={motion.generation}>
           <rect width={mapW} height={H} fill="transparent" onPointerEnter={(e) => clearPointer(e.pointerType)} />

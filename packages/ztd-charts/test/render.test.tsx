@@ -3,13 +3,13 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BarChart, type BarChartProps } from "../src/charts/bar";
 import { Chart } from "../src/charts/Chart";
-import { CARD_TEXT, ChartCard, ChartGrid, ChartState } from "../src/components/ChartCard";
+import { CARD_TEXT, ChartCard, ChartGrid, ChartState, HEADER_LEGEND_GAP, LEGEND_FONT, LEGEND_LINE, LEGEND_MARK, LEGEND_MARK_GAP } from "../src/components/ChartCard";
 import { columnsOf, csvText, fileName } from "../src/components/download";
 import { downloadFields } from "../src/spec/meta";
 import { templateTooltip } from "../src/charts/tooltipTemplate";
 import { renderSpecToHTML, renderSpecToSVG } from "../src/server";
-import { CHARTS, VARIANTS, variantSpec } from "../src/spec";
-import { textWidth } from "../src/core/text";
+import { CHARTS, VARIANTS, validateSpec, variantSpec } from "../src/spec";
+import { textWidth, truncate } from "../src/core/text";
 import { ThemeProvider } from "../src/theme/context";
 import { lightTheme } from "../src/theme/tokens";
 
@@ -17,9 +17,16 @@ function ssr(el: React.ReactElement) {
   return renderToStaticMarkup(el);
 }
 
+/** Card legend items of a server SVG, in drawing order: a square mark, then its label (mark is the mark's x; x and y place the label) */
+function cardLegend(svg: string) {
+  const marks = new RegExp(`<rect x="([\\d.]+)" [^>]*width="${LEGEND_MARK}" height="${LEGEND_MARK}"[^>]*/><text x="([\\d.]+)" y="([\\d.]+)"[^>]*>([^<]*)</text>`, "g");
+  return [...svg.slice(0, svg.indexOf("<svg x=")).matchAll(marks)].map((m) => ({ mark: +m[1], x: +m[2], y: +m[3], label: m[4] }));
+}
+
 function summarize(svg: string) {
   const count = (re: RegExp) => (svg.match(re) ?? []).length;
-  const texts = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).filter(Boolean);
+  // A text with differently colored pieces (tspan) counts as one string, with no-break spaces shown as plain spaces
+  const texts = [...svg.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).filter(Boolean);
   return {
     paths: count(/<path /g),
     rects: count(/<rect /g),
@@ -74,14 +81,18 @@ describe("renderSpecToSVG (standalone SVG for resvg)", () => {
   });
   it("card legend wraps to fit in a narrow card, and donut draws only its own legend", () => {
     const data = ["Very long category name that keeps going on and on", "아주 긴 한국어 범주 이름이 계속 이어지는 경우", "AnotherExtremelyLongSingleWordWithoutSpaces", "Short"].map((label, i) => ({ label, value: 40 - i * 9 }));
-    const svg = renderSpecToSVG({ type: "pie", data, card: { title: "Pie", legend: "auto" } }, { width: 390, theme: "light" });
-    const legend = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="11.5"[^>]*>([^<]*)<\/text>/g)].map((m) => ({ x: +m[1], y: +m[2], label: m[3] }));
-    expect(legend.map((l) => l.label).sort()).toEqual(data.map((d) => d.label).sort());
+    const svg = renderSpecToSVG({ type: "pie", data, options: { labelMode: "percent" }, card: { title: "Pie", legend: "auto" } }, { width: 390, theme: "light" });
+    const legend = cardLegend(svg);
+    // The card's line is its width less 24px margin and 20px padding a side. A label wider than the line after its mark is shortened; the others are whole
+    const lineMax = 390 - 48 - 40;
+    expect(legend.map((l) => l.label)).toEqual(data.map((d) => truncate(d.label, lineMax - LEGEND_MARK - LEGEND_MARK_GAP, LEGEND_FONT)));
     expect(new Set(legend.map((l) => l.y)).size).toBeGreaterThan(1);
-    expect(Math.min(...legend.map((l) => l.x))).toBeGreaterThanOrEqual(24 + 20 + 15);
+    // Every line starts at the card's left edge and ends inside the card
+    expect(Math.min(...legend.map((l) => l.mark))).toBe(24 + 20);
+    for (const l of legend) expect(l.x + textWidth(l.label, LEGEND_FONT), l.label).toBeLessThanOrEqual(390 - 24 - 20);
     const donut = renderSpecToSVG({ type: "donut", data, card: { title: "Donut", legend: "auto" } }, { width: 390, theme: "light" });
-    expect(donut.match(/font-size="11.5"/g) ?? []).toHaveLength(0);
-    expect(renderSpecToSVG({ type: "donut", data, options: { legend: "none" }, card: { title: "Donut", legend: "auto" } }, { width: 390 }).match(/font-size="11.5"/g)).toHaveLength(4);
+    expect(cardLegend(donut)).toHaveLength(0);
+    expect(cardLegend(renderSpecToSVG({ type: "donut", data, options: { legend: "none" }, card: { title: "Donut", legend: "auto" } }, { width: 390 }))).toHaveLength(4);
   });
   it("HTML holds the document and theme variables", () => {
     const html = renderSpecToHTML(CHARTS[0].example, { theme: "light" });
@@ -159,6 +170,75 @@ describe("card source line and title accent", () => {
     expect(html).toMatch(/<span style="color:var\(--ztd-accent-text[^"]*">올해<\/span>/);
     expect(html).toContain('aria-label="올해 매출이 가장 커요"');
     expect(renderSpecToSVG(spec, { width: 560, theme: "light" })).toContain(`<tspan fill="${lightTheme.accentText}">올해</tspan>`);
+  });
+  it("a long title and subtitle wrap at the card's content width, the legend goes below them, and the chart moves down by the extra lines", () => {
+    const title = "Quarterly revenue by sales region across all business units";
+    const subtitle = "Millions of US dollars, fiscal year 2025, unaudited preliminary figures";
+    const lines = (svg: string, re: RegExp) => [...svg.matchAll(re)].map((m) => ({ y: +m[1], text: m[2].replace(/<[^>]+>/g, "") }));
+    const chartY = (svg: string) => +/<svg x="[\d.]+" y="([\d.]+)" width=/.exec(svg)![1];
+    for (const width of [360, 300]) {
+      const card = (extra: object) => renderSpecToSVG({ ...base, card: { title, subtitle, accent: "revenue", ...extra } }, { width, theme: "light" });
+      const svg = card({});
+      const t = lines(svg, /<text x="[\d.]+" y="([\d.]+)" font-size="22"[^>]*>(.*?)<\/text>/g);
+      const s = lines(svg, /<text x="[\d.]+" y="([\d.]+)" font-size="12.5" fill="[^"]+">([^<]*)<\/text>/g);
+      expect(t.length, `${width}`).toBeGreaterThanOrEqual(2);
+      expect([t.map((l) => l.text).join(" "), s.map((l) => l.text).join(" ")]).toEqual([title, subtitle]);
+      // The card is the width less 24px padding a side; its content is 42px narrower (CARD_INSET)
+      for (const w of [...t.map((l) => textWidth(l.text, 22, 800)), ...s.map((l) => textWidth(l.text, 12.5))]) expect(w, `${width}`).toBeLessThanOrEqual(width - 48 - 42);
+      expect(svg).toContain(`<tspan fill="${lightTheme.accentText}">revenue</tspan>`);
+      // 28px per extra title line and 18px per extra subtitle line, against a card whose title and subtitle fit on one line
+      expect(chartY(svg) - chartY(renderSpecToSVG({ ...base, card: { title: "T", subtitle: "S" } }, { width, theme: "light" })), `${width}`).toBe(28 * (t.length - 1) + 18 * (s.length - 1));
+      // The legend line starts HEADER_LEGEND_GAP below the subtitle's last line (6px under its baseline); its label sits 4.5px under the line's middle
+      expect(cardLegend(card({ legend: [{ label: "Revenue", color: "accent" }] }))[0].y, `${width}`).toBe(s.at(-1)!.y + 6 + HEADER_LEGEND_GAP + LEGEND_LINE / 2 + 4.5);
+    }
+  });
+  it('the legend sits under the subtitle from the left edge in even rows, and legendPosition "beside" keeps it at the right of the subtitle', () => {
+    const legend = ["I typically tip", "I do not typically tip, but I might sometimes tip", "Don't know", "I never tip"].map((label, i) => ({ label, color: ["accent", "ink", "neutralStrong", "neutral"][i] }));
+    const card = (extra: object) => renderSpecToSVG({ ...base, card: { title: "T", subtitle: "S", legend, ...extra } }, { width: 600, theme: "light" });
+    const rowsOf = (items: ReturnType<typeof cardLegend>) => [...new Set(items.map((l) => l.y))].map((y) => items.filter((l) => l.y === y));
+    const right = (l: ReturnType<typeof cardLegend>[number]) => l.x + textWidth(l.label, LEGEND_FONT);
+    // The card's content runs from 44px (24px margin + 20px padding) to 556px. Three items fit on the first row; the rows are evened out to two and two, in reading order
+    const below = rowsOf(cardLegend(card({})));
+    expect(below.map((row) => row.map((l) => l.label.replace("&#39;", "'")))).toEqual([legend.slice(0, 2).map((l) => l.label), legend.slice(2).map((l) => l.label)]);
+    for (const row of below) expect(row[0].mark).toBe(44);
+    // The first row starts HEADER_LEGEND_GAP under the subtitle's line (which ends 6px under its baseline), and rows are a line plus 4px apart
+    const subY = +/<text x="44" y="([\d.]+)" font-size="12.5"[^>]*>S<\/text>/.exec(card({}))![1];
+    expect(below[0][0].y).toBe(subY + 6 + HEADER_LEGEND_GAP + LEGEND_LINE / 2 + 4.5);
+    expect(below[1][0].y - below[0][0].y).toBe(LEGEND_LINE + 4);
+    // "beside": the same rows end at the right edge; a legend that fits next to the subtitle shares its row (the two baselines within 1px)
+    const beside = rowsOf(cardLegend(card({ legendPosition: "beside" })));
+    expect(beside.map((row) => row.length)).toEqual([2, 2]);
+    for (const row of beside) expect(right(row.at(-1)!)).toBeCloseTo(556, 0);
+    const short = cardLegend(card({ legend: legend.slice(0, 1), legendPosition: "beside" }))[0];
+    expect(Math.abs(short.y - subY)).toBeLessThanOrEqual(1);
+    expect(right(short)).toBeCloseTo(556, 0);
+    // Browser card: the same two layouts, and marks at the shared size
+    const html = (extra: object) => ssr(<Chart spec={{ ...base, card: { title: "T", subtitle: "S", legend, ...extra } }} animate={false} />);
+    expect(html({})).toMatch(/<ul aria-label="Legend" style="display:block;text-align:start;text-wrap:balance/);
+    expect(html({ legendPosition: "beside" })).toMatch(/<ul aria-label="Legend" style="display:block;text-align:end;text-wrap:balance/);
+    expect(html({}).match(new RegExp(`width:${LEGEND_MARK}px;height:${LEGEND_MARK}px`, "g"))).toHaveLength(4);
+    // The validator takes only the two values
+    expect(validateSpec({ ...base, card: { title: "T", legendPosition: "beside" } }).errors).toEqual([]);
+    expect(validateSpec({ ...base, card: { title: "T", legendPosition: "top" } } as never).errors.map((e) => e.path)).toEqual(["card.legendPosition"]);
+  });
+  it("a long subtitle fills the card's width and leaves no single word on its last line", () => {
+    const subtitle = "When in your own country, which of the following kinds of workers, if any, do you typically tip?";
+    const sub = (width: number, extra: object = {}) => [...renderSpecToSVG({ ...base, card: { title: "T", subtitle, ...extra } }, { width, theme: "light" }).matchAll(/<text x="44" y="[\d.]+" font-size="12.5" fill="[^"]+">([^<]*)<\/text>/g)].map((m) => m[1]);
+    // At 620px the text fills one line up to "typically" and "tip?" alone would follow: one more word moves down with it
+    expect(sub(620)).toEqual(["When in your own country, which of the following kinds of workers, if any, do you", "typically tip?"]);
+    for (const width of [300, 360, 480, 600, 620]) {
+      const lines = sub(width);
+      const max = width - 48 - 42;
+      expect(lines.join(" "), `${width}`).toBe(subtitle);
+      for (const l of lines) expect(textWidth(l, 12.5), `${width}`).toBeLessThanOrEqual(max);
+      expect(lines.at(-1)!, `${width}`).toContain(" ");
+      // Every line but the last two is full: the next line's first word would not fit on it
+      lines.slice(0, -2).forEach((l, i) => expect(textWidth(`${l} ${lines[i + 1].split(" ")[0]}`, 12.5), `${width}`).toBeGreaterThan(max));
+    }
+    // "beside" keeps the even lines
+    const even = sub(600, { legendPosition: "beside" });
+    expect(even).toHaveLength(2);
+    expect(Math.abs(textWidth(even[0], 12.5) - textWidth(even[1], 12.5))).toBeLessThan(60);
   });
   it("download: true gives three buttons, an array gives only the chosen ones (in CSV, SVG, PNG order), and static HTML and SVG have none", () => {
     const labels = (h: string) => [...h.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]).filter((l) => /CSV|SVG|PNG/.test(l));

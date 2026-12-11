@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MotionEngine, resample } from "../src/core/motion";
 import { contrastRatio, mixHex, parseColor } from "../src/theme/color";
-import { darkTheme, lightTheme, themeToCssVars, type ChartTheme } from "../src/theme/tokens";
+import { darkTheme, lightTheme, minimalDarkTheme, minimalLightTheme, nightTheme, printTheme, themeToCssVars, type ChartTheme } from "../src/theme/tokens";
 
 describe("motion engine", () => {
   const mk = (to: number[], from?: number[]) => [{ key: "a", to, from, data: null }];
@@ -96,7 +96,7 @@ describe("theme contrast (WCAG AA)", () => {
     ["accent2 / neutralSoft (바닥 위 도형 3:1)", t.accent2, t.neutralSoft, 3],
     ["accent3 / neutralSoft (바닥 위 도형 3:1)", t.accent3, t.neutralSoft, 3],
   ];
-  for (const t of [darkTheme, lightTheme]) {
+  for (const t of [darkTheme, lightTheme, minimalLightTheme, minimalDarkTheme, printTheme, nightTheme]) {
     for (const [name, fg, bg, min] of pairs(t)) {
       it(`${t.name}: ${name} ≥ ${min}`, () => {
         expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(min);
@@ -107,9 +107,15 @@ describe("theme contrast (WCAG AA)", () => {
     });
   }
   it("dim fails AA for small text on the panel, so text uses muted", () => {
-    for (const t of [darkTheme, lightTheme]) {
+    for (const t of [darkTheme, lightTheme, minimalLightTheme, minimalDarkTheme, printTheme, nightTheme]) {
       expect(contrastRatio(t.dim, t.panel)).toBeLessThan(4.5);
       expect(contrastRatio(t.muted, t.panel)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it("Minimal presets: gray shapes and auxiliary lines reach 3:1 on the panel", () => {
+    for (const t of [minimalLightTheme, minimalDarkTheme]) {
+      expect(contrastRatio(t.neutral, t.panel)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t.dim, t.panel)).toBeGreaterThanOrEqual(3);
     }
   });
 });

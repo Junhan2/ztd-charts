@@ -69,12 +69,14 @@ export interface SymbolMapProps<T = Row> extends BaseChartProps<T> {
   featureId?: string;
   /** GeoJSON property to read as the region name */
   featureName?: string;
-  /** Circle radius range [smallest, largest] (px). By default fitted to the width. The largest is capped at 1/8 of the chart's shorter side */
+  /** Size range [smallest, largest] (px): circle radii, or spike heights with shape "spike" (the smallest keeps tiny values visible). By default fitted to the width, and the tallest spike is about a quarter of the map height. The largest radius is capped at 1/8 of the chart's shorter side, the tallest spike at half the chart height */
   sizeRange?: [number, number];
   /** Center of the world map: "auto" (default, whichever side cuts fewer places at the map edge), "atlantic" (longitude 0), "pacific" (longitude 150, split in the Atlantic) */
   center?: MapCenter;
-  /** Size legend (two or three reference circles). Default true */
+  /** Size legend (two or three reference circles or spikes). Default true */
   legend?: boolean;
+  /** "circle" (default) sizes circles by area; "spike" draws a thin upright spike whose height is proportional to the value, so crowded places overlap less */
+  shape?: "circle" | "spike";
 }
 
 /** Number of entrance bands: circles are grouped into this many bands, largest first, and appear in turn */
@@ -98,6 +100,9 @@ function niceDown(v: number): number {
   const m = v / e;
   return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e;
 }
+
+/** Upright spike: an isosceles triangle standing on (x, y), w on each side of its base, h tall */
+const spikePath = (x: number, y: number, w: number, h: number) => `M${r1(x - w)} ${r1(y)}L${r1(x)} ${r1(y - h)}L${r1(x + w)} ${r1(y)}Z`;
 
 const okRange = (r: unknown): r is [number, number] => Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === "number" && Number.isFinite(x));
 
@@ -144,8 +149,10 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
   }, [source, geoOpts, placed, props.focus, props.center]);
   const layout = useMemo(() => (source ? geoLayout(source, { ...geoOpts, lon0 }) : null), [source, geoOpts, lon0]);
   const aspect = layout ? layoutAspect(layout) : 2;
-  // Height: the map's aspect ratio plus circle padding (the largest radius) above and below (so the map does not shrink by the padding)
-  const rMaxFor = (w: number) => rangeOf(props.sizeRange, w)?.[1] ?? clamp(w / 26, 8, 30);
+  const spike = props.shape === "spike";
+  // Height: the map's aspect ratio plus circle padding (the largest radius) above and below (so the map does not shrink by the padding).
+  // Spikes keep the default circle height, which leaves them room above the map
+  const rMaxFor = (w: number) => (spike ? null : rangeOf(props.sizeRange, w)?.[1]) ?? clamp(w / 26, 8, 30);
   const c = useChart(props, {
     height: (w) => {
       const m = rMaxFor(w) + 2;
@@ -188,9 +195,27 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
   const range = rangeOf(props.sizeRange, Math.min(W, H)) ?? [n > 500 ? 1.5 : 2.5, rMaxFor(W)];
   const [rMin, rMax] = range;
   const radius = (v: number) => (counted || flat ? clamp(Math.min(rMax, W / 90), rMin, rMax) : clamp(rMax * Math.sqrt(v / vmax), rMin, rMax));
-  const pad = counted || flat ? radius(vmax) + 2 : rMax + 2;
+  // Spikes: a base 5 to 9px wide with the width (hw on each side), and a height from zero: value / largest × the tallest, at least the smallest (all the same without values)
+  const hw = clamp(4 + W / 200, 5, 9) / 2;
+  const pad = spike ? hw + 2 : counted || flat ? radius(vmax) + 2 : rMax + 2;
   const box = useMemo(() => (layout ? pointBox(layout, pts.map((pt) => pt.at)) : null), [layout, pts]);
-  const frame = useMemo(() => (layout && box ? geoFrame(layout, W, H, pad, box) : null), [layout, box, W, H, pad]);
+  // The tallest spike: sizeRange's largest (at most half the drawable height ah), by default a quarter of the map height at full size (scale k0)
+  const ah = H - 2 * pad;
+  const k0 = box ? Math.min((W - 2 * pad) / (box[2] - box[0]), ah / (box[3] - box[1])) : 0;
+  const [hMin, hMax] = rangeOf(props.sizeRange, 4 * ah) ?? [2, ((box ? box[3] - box[1] : 0) * k0) / 4];
+  const spikeH = (v: number) => (counted || flat ? clamp(W / 40, hMin, hMax) : clamp((hMax * v) / vmax, hMin, hMax));
+  const frame = useMemo(() => {
+    if (!layout || !box) return null;
+    if (!spike) return geoFrame(layout, W, H, pad, box);
+    // Spikes rise above their places, so the map leaves room above its box: the largest scale k at which the box and every spike (with room for a label above it) fit the height,
+    // then the box raised by the room the spikes still need at that scale. The frame keeps scale k and centers the map with its spikes
+    const room = c.showLabels ? Math.min(17, ah / 4) : 0;
+    let k = k0;
+    for (const pt of pts) if (pt.at.y < box[3]) k = Math.min(k, (ah - spikeH(pt.value) - room) / (box[3] - pt.at.y));
+    let top = 0;
+    for (const pt of pts) top = Math.max(top, spikeH(pt.value) + room - (pt.at.y - box[1]) * k);
+    return geoFrame(layout, W, H, pad, [box[0], box[1] - top / k, box[2], box[3]]);
+  }, [layout, box, W, H, pad, spike, pts, k0, ah, hMin, hMax, counted, flat, vmax, c.showLabels]); // eslint-disable-line react-hooks/exhaustive-deps
   const screen = useMemo(() => (frame ? pts.map((pt) => [pt.at.x * frame.fit.k + frame.fit.tx, pt.at.y * frame.fit.k + frame.fit.ty] as [number, number]) : []), [frame, pts]);
 
   // Highlight: the largest place by default ("max"). A name matches the place name, a number the value order (0 is the largest). No highlight when all values are equal
@@ -202,6 +227,14 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
 
   const colors = useMemo(() => (model.groups.length ? categoricalDots(p, model.groups.length, new Set()) : []), [p, model.groups.length]);
   const fillOf = (pt: Pt<T>, k: number) => (pt.group >= 0 && colors[pt.group] ? colors[pt.group].fill : hiSet.has(k) ? p.paint("accent") : p.paint("neutralStrong"));
+  /** A mark's box: the circle's square, or the spike's triangle box (thin: only its middle strip, which labels must not cross) */
+  const markBox = (k: number, thin?: boolean): Rect => {
+    const [x, y] = screen[k];
+    const r = spike ? (thin ? hw / 2 : hw) : radius(pts[k].value);
+    return spike ? [x - r, y - spikeH(pts[k].value), x + r, y] : [x - r, y - r, x + r, y + r];
+  };
+  // Spikes are drawn north to south (higher on the map first), so each spike overlaps the ones behind it, and highlighted places last
+  const drawOrder = useMemo(() => (spike ? [...pts.keys()].sort((a, b) => +hiSet.has(a) - +hiSet.has(b) || screen[a][1] - screen[b][1]) : []), [spike, pts, screen, hiSet]);
 
   // Share text (the total is always finite thanks to cap)
   const shares = useMemo(() => pts.map((pt) => (total > 0 ? sharePct((pt.value / total) * 100, c.locale) : "")), [pts, total, c.locale]);
@@ -210,23 +243,27 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
     [pts, shares, all, fv, msg, model.groups],
   );
 
-  // Size legend: two or three rounded values below the largest value (dropped when the radius is under 3px)
+  // Size legend: two or three rounded values below the largest value (dropped when the radius or spike height is under 3px)
   const legendVals = useMemo(() => {
     if (props.legend === false || counted || flat || !n) return [];
     // The largest circle shows the largest value rounded down to two digits (4.2M); the others use the 1, 2, 5 step at or below 1/4 and 1/20 of it
     const e = 10 ** (Math.floor(Math.log10(vmax)) - 1);
     const v1 = Number.isFinite(e) && e > 0 ? Math.floor(vmax / e) * e : vmax;
-    return [...new Set([v1, niceDown(v1 / 4), niceDown(v1 / 20)])].filter((v) => v > 0 && radius(v) >= 3).slice(0, 3);
-  }, [props.legend, counted, flat, n, vmax, rMax, rMin]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [...new Set([v1, niceDown(v1 / 4), niceDown(v1 / 20)])].filter((v) => v > 0 && (spike ? spikeH(v) : radius(v)) >= 3).slice(0, 3);
+  }, [props.legend, counted, flat, n, vmax, rMax, rMin, spike, hMin, hMax]); // eslint-disable-line react-hooks/exhaustive-deps
   const legend = useMemo(() => {
     if (!legendVals.length) return null;
-    const R = radius(legendVals[0]);
+    // Reference circles nest on one bottom point; reference spikes (R on each side of the base) stand side by side, tallest first. t is a mark's height, and its value text sits at that height in a column on the right
+    const R = spike ? hw : radius(legendVals[0]);
     const texts = legendVals.map((v) => fv(v));
     const tw = Math.max(...texts.map((t) => textWidth(t, 10)));
-    const bw = 2 * R + 6 + tw;
-    const bh = 2 * R;
+    // When the value texts overlap (within 11px), drop the middle value
+    const items = legendVals.map((v, k) => ({ r: radius(v), t: spike ? spikeH(v) : 2 * radius(v), text: texts[k] }));
+    const kept = items.filter((it, k) => k === 0 || items[k - 1].t - it.t >= 11);
+    const bw = (spike ? kept.length * (2 * R + 3) - 3 : 2 * R) + 6 + tw;
+    const bh = items[0].t;
     if (bw > W * 0.45 || bh > H * 0.45) return null;
-    // The corner overlapping the fewest circles (on a tie, the earlier of bottom left, bottom right, top left, top right)
+    // The corner overlapping the fewest marks (on a tie, the earlier of bottom left, bottom right, top left, top right)
     const corners: [number, number][] = [
       [4, H - 4 - bh],
       [W - 4 - bw, H - 4 - bh],
@@ -237,10 +274,10 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
     let bestScore = Infinity;
     for (const [x0, y0] of corners) {
       let score = 0;
-      screen.forEach(([x, y], k) => {
-        const r = radius(pts[k].value);
-        const ox = Math.min(x + r, x0 + bw) - Math.max(x - r, x0);
-        const oy = Math.min(y + r, y0 + bh) - Math.max(y - r, y0);
+      screen.forEach((_, k) => {
+        const [a, b, c2, d] = markBox(k);
+        const ox = Math.min(c2, x0 + bw) - Math.max(a, x0);
+        const oy = Math.min(d, y0 + bh) - Math.max(b, y0);
         if (ox > 0 && oy > 0) score += ox * oy;
       });
       if (score < bestScore) {
@@ -248,11 +285,8 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
         best = [x0, y0];
       }
     }
-    // When the value texts overlap (within 11px), drop the middle value
-    const items = legendVals.map((v, k) => ({ r: radius(v), text: texts[k] }));
-    const kept = items.filter((it, k) => k === 0 || items[k - 1].r * 2 - it.r * 2 >= 11);
     return { x0: best[0], y0: best[1], R, bw, bh, items: kept };
-  }, [legendVals, screen, pts, W, H, fv]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [legendVals, screen, pts, W, H, fv, spike, hw, hMin, hMax]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Labels: the highlighted places, then a few of the next largest. Dropped on overlap (they also avoid the size legend)
   const labels = useMemo(() => {
@@ -262,20 +296,18 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
     // Even with very many highlighted places (a function, a long array), label candidates are capped at 40
     const order = [...pts.keys()].filter((k) => hiSet.has(k)).slice(0, 40).concat([...pts.keys()].filter((k) => !hiSet.has(k)).slice(0, top));
     const avoid: Rect[] = legend ? [[legend.x0, legend.y0, legend.x0 + legend.bw, legend.y0 + legend.bh]] : [];
-    // Look first for spots that do not cover other circles (up to 300 large circles)
-    const circles = screen.slice(0, 300).map(([x, y], k): Rect => {
-      const r = radius(pts[k].value);
-      return [x - r, y - r, x + r, y + r];
-    });
+    // Look first for spots that do not cover other marks (up to 300 large ones)
+    const marks = screen.slice(0, 300).map((_, k) => markBox(k, true));
+    // A spike is labeled at its tip: above it, or beside it when that is taken
     return placeLabels(
-      order.map((k) => ({ x: screen[k][0], y: screen[k][1], r: radius(pts[k].value), text: truncate(pts[k].label, Math.min(140, W * 0.35), 11, 600), weight: hiSet.has(k) ? 700 : 600 })),
+      order.map((k) => ({ x: screen[k][0], y: spike ? screen[k][1] - spikeH(pts[k].value) : screen[k][1], r: spike ? 0 : radius(pts[k].value), up: spike, text: truncate(pts[k].label, Math.min(140, W * 0.35), 11, 600), weight: hiSet.has(k) ? 700 : 600 })),
       W,
       H,
       11,
       avoid,
-      circles,
+      marks,
     ).map((l) => ({ ...l, k: order[l.k] }));
-  }, [c.showLabels, n, pts, hiSet, screen, W, H, legend]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.showLabels, n, pts, hiSet, screen, W, H, legend, spike, hw, hMin, hMax]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const numMarks = useMemo<Mark<null>[]>(() => [{ key: "__m", to: [1], from: [0], data: null }], []);
   const motion = useMotion(numMarks, c.motion);
@@ -292,7 +324,7 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
     const share = shares[active];
     tip = {
       x: clamp(x, 0, W),
-      y: clamp(y - radius(pt.value), 0, H),
+      y: clamp(y - (spike ? spikeH(pt.value) : radius(pt.value)), 0, H),
       title: pt.label,
       rows: [
         { label: c.t.value, value: fv(pt.value), color: fillOf(pt, active) },
@@ -310,7 +342,21 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
   const announce = c.via === "keyboard" && active !== null && events[active] ? `${events[active].label}, ${events[active].formatted}` : "";
 
   const setFromPointer = (k: number | null, type: string) => c.setActive(k, type === "touch" ? "touch" : "pointer");
-  const circleOf = (pt: Pt<T>, k: number) => (
+  // A spike's entrance (with a delay): it grows up from its base, from height 0
+  const grow = (delay: number) => {
+    const s = cssEntrance(enabled, motion.waiting, "spike", delay, dur);
+    return s?.animation ? { ...s, transformBox: "fill-box" as const, transformOrigin: "50% 100%" } : s;
+  };
+  // A spike is its triangle (the circle's fill and edge) and a transparent hit area at least 10px wide around it, so thin spikes are easy to point at
+  const markOf = (pt: Pt<T>, k: number, delay?: number) => {
+    if (spike) {
+      const d = spikePath(screen[k][0], screen[k][1], hw, spikeH(pt.value));
+      return [
+        <path key={`s${pt.row}`} d={d} fill={fillOf(pt, k)} fillOpacity={hiSet.has(k) && pt.group < 0 ? 0.9 : 0.75} stroke={p.paint("panel")} strokeWidth={0.8} strokeLinejoin="round" className="ztd-mark" style={delay === undefined ? undefined : grow(delay)} pointerEvents="none" />,
+        <path key={`h${pt.row}`} d={d} fill="transparent" stroke="transparent" strokeWidth={10} strokeLinejoin="round" onPointerEnter={(e) => setFromPointer(k, e.pointerType)} onClick={() => c.click(k)} />,
+      ];
+    }
+    return (
     <circle
       key={pt.row}
       cx={r1(screen[k][0])}
@@ -324,20 +370,30 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
       onPointerEnter={(e) => setFromPointer(k, e.pointerType)}
       onClick={() => c.click(k)}
     />
-  );
-  const ring = (k: number, extra: number, w: number) => <circle key={`o${pts[k].row}`} cx={r1(screen[k][0])} cy={r1(screen[k][1])} r={r1(radius(pts[k].value) + extra)} fill="none" stroke={p.paint("ink")} strokeWidth={w} pointerEvents="none" />;
-  // Build the circles and highlight outlines once, independent of hover (so 2,000 of them are not rebuilt on every hover)
-  const circleLayer = useMemo(
+    );
+  };
+  // An outline extra px outside the mark. A spike's outline lifts its tip well above the spike's, so the two do not merge where the spike is thin
+  const ring = (k: number, extra: number, w: number) =>
+    spike ? (
+      <path key={`o${pts[k].row}`} d={spikePath(screen[k][0], screen[k][1] + extra * 0.4, hw + extra, spikeH(pts[k].value) + extra * 4.4)} fill="none" stroke={p.paint("ink")} strokeWidth={w} strokeLinejoin="round" pointerEvents="none" />
+    ) : (
+      <circle key={`o${pts[k].row}`} cx={r1(screen[k][0])} cy={r1(screen[k][1])} r={r1(radius(pts[k].value) + extra)} fill="none" stroke={p.paint("ink")} strokeWidth={w} pointerEvents="none" />
+    );
+  // Build the marks and highlight outlines once, independent of hover (so 2,000 of them are not rebuilt on every hover).
+  // Circles enter in bands, largest first. Spikes keep the band timing but are drawn north to south, each growing from its own base
+  const markLayer = useMemo(
     () =>
-      Array.from({ length: Math.ceil(n / per) }, (_, band) => (
-        <g key={band} style={cssEntrance(enabled, motion.waiting, "pop", band * stg, dur)}>
-          {pts.slice(band * per, (band + 1) * per).map((pt, j) => circleOf(pt, band * per + j))}
-        </g>
-      )),
-    [pts, screen, hiSet, colors, p, enabled, motion.waiting, per, stg, dur, rMin, rMax, counted, flat], // eslint-disable-line react-hooks/exhaustive-deps
+      spike
+        ? drawOrder.map((k) => markOf(pts[k], k, Math.floor(k / per) * stg))
+        : Array.from({ length: Math.ceil(n / per) }, (_, band) => (
+            <g key={band} style={cssEntrance(enabled, motion.waiting, "pop", band * stg, dur)}>
+              {pts.slice(band * per, (band + 1) * per).map((pt, j) => markOf(pt, band * per + j))}
+            </g>
+          )),
+    [pts, screen, hiSet, colors, p, enabled, motion.waiting, per, stg, dur, rMin, rMax, counted, flat, spike, drawOrder, hw, hMin, hMax], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // With group colors, the highlight is an outline
-  const hiRings = useMemo(() => pts.flatMap((pt, k) => (hiSet.has(k) && pt.group >= 0 ? [ring(k, 0, 1.4)] : [])), [pts, screen, hiSet, p, rMin, rMax, counted, flat]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hiRings = useMemo(() => pts.flatMap((pt, k) => (hiSet.has(k) && pt.group >= 0 ? [ring(k, 0, 1.4)] : [])), [pts, screen, hiSet, p, rMin, rMax, counted, flat, spike, hw, hMin, hMax]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <ChartFrame
@@ -354,18 +410,19 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
       style={props.style}
       theme={props.theme}
       defs={
-        layout?.clip ? (
-          <clipPath id={`${uid}c`}>
-            <rect width={W} height={H} />
-          </clipPath>
+        layout?.clip || (spike && enabled) ? (
+          <>
+            {layout?.clip ? (
+              <clipPath id={`${uid}c`}>
+                <rect width={W} height={H} />
+              </clipPath>
+            ) : null}
+            {/* The spike entrance keyframes, only while the entrance can run (never in server output) */}
+            {spike && enabled ? <style dangerouslySetInnerHTML={{ __html: "@keyframes ztd-spike{from{transform:scaleY(0)}}" }} /> : null}
+          </>
         ) : undefined
       }
     >
-      {missingMap ? (
-        <Txt x={W / 2} y={H / 2} anchor="middle" size={12} fill={p.paint("muted")}>
-          {truncate(mapNotLoaded(missingMap, c.lang), W - 16, 12)}
-        </Txt>
-      ) : null}
       {frame && layout ? (
         <g key={motion.generation}>
           {/* Sea: leaving the circles clears the selection */}
@@ -375,23 +432,32 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
             <BaseMap p={p} frame={frame} regions={layout.regions} />
             {legend ? (
               <g aria-hidden="true" pointerEvents="none">
-                {legend.items.map((it, k) => (
-                  <g key={k}>
-                    <circle cx={legend.x0 + legend.R} cy={legend.y0 + legend.bh - it.r} r={it.r} fill="none" stroke={p.paint("muted")} strokeWidth={0.8} />
-                    <line x1={legend.x0 + legend.R} x2={legend.x0 + 2 * legend.R + 3} y1={legend.y0 + legend.bh - 2 * it.r} y2={legend.y0 + legend.bh - 2 * it.r} stroke={p.paint("muted")} strokeWidth={0.6} strokeDasharray="2 2" />
-                    <Txt x={legend.x0 + 2 * legend.R + 6} y={legend.y0 + legend.bh - 2 * it.r} size={10} fill={p.paint("muted")}>
-                      {it.text}
-                    </Txt>
-                  </g>
-                ))}
+                {legend.items.map((it, k) => {
+                  // A reference spike's center, and the value column after the last spike
+                  const sx = legend.x0 + legend.R + k * (2 * legend.R + 3);
+                  const tx = legend.x0 + legend.items.length * (2 * legend.R + 3) + 3;
+                  return (
+                    <g key={k}>
+                      {spike ? (
+                        <path d={spikePath(sx, legend.y0 + legend.bh, legend.R, it.t)} fill="none" stroke={p.paint("muted")} strokeWidth={0.8} strokeLinejoin="round" />
+                      ) : (
+                        <circle cx={legend.x0 + legend.R} cy={legend.y0 + legend.bh - it.r} r={it.r} fill="none" stroke={p.paint("muted")} strokeWidth={0.8} />
+                      )}
+                      <line x1={spike ? sx : legend.x0 + legend.R} x2={spike ? tx - 3 : legend.x0 + 2 * legend.R + 3} y1={legend.y0 + legend.bh - it.t} y2={legend.y0 + legend.bh - it.t} stroke={p.paint("muted")} strokeWidth={0.6} strokeDasharray="2 2" />
+                      <Txt x={spike ? tx : legend.x0 + 2 * legend.R + 6} y={legend.y0 + legend.bh - it.t} size={10} fill={p.paint("muted")}>
+                        {it.text}
+                      </Txt>
+                    </g>
+                  );
+                })}
               </g>
             ) : null}
-            <g opacity={active !== null ? 0.45 : undefined}>{circleLayer}</g>
+            <g opacity={active !== null ? 0.45 : undefined}>{markLayer}</g>
             {hiRings}
-            {/* The selected circle is drawn once more above the dimmed layer, with a ring (focus ring) */}
+            {/* The selected mark is drawn once more above the dimmed layer, with a ring (focus ring) */}
             {active !== null ? (
               <g pointerEvents="none">
-                {circleOf(pts[active], active)}
+                {markOf(pts[active], active)}
                 {ring(active, 2.5, 2)}
               </g>
             ) : null}

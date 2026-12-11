@@ -7,6 +7,9 @@ import { useHydrated, useMeasuredNode, useReducedMotion, useViewport } from "./h
 import type { UseMotionOptions } from "./useMotion";
 import type { BaseChartProps, ChartEvent } from "./types";
 import { isBrowser } from "./env";
+import { closest } from "./closest";
+import { missingField } from "../data/accessor";
+import { columnsOf } from "../components/download";
 import { useReplayKey } from "../components/replay";
 
 export interface ChartSetupDefaults {
@@ -16,6 +19,36 @@ export interface ChartSetupDefaults {
   format?: FormatName;
   /** Width for SSR and before measurement */
   ssrWidth?: number;
+  /** Props named like a data field that hold plain text in this chart (the gauge's label), which the field-name check skips */
+  notFields?: readonly string[];
+}
+
+/** Props that name a data field (string accessors) in the charts. A chart where one of them holds plain text lists it in notFields */
+export const FIELD_PROPS = ["x", "y", "label", "value", "series", "group", "size", "source", "target", "axis", "open", "high", "low", "close", "volume", "start", "end", "lower", "upper", "x0", "x1", "count", "frame", "region", "lat", "lon", "rank", "period", "cohort", "date", "status", "type", "id", "parent", "valueKey", "targetKey"];
+/** Field-name warnings already shown, so each one shows once */
+const warnedFields = new Set<string>();
+
+/**
+ * Development builds only: a field name that is not in the data gives an empty or collapsed chart and no error, so the console names it once,
+ * with the nearest field, as validateSpec does for a spec. Like validateSpec, it reads the first 200 rows: a field counts as present when one of them has it.
+ * Nested data (rows with children) keeps its values in the children, so it is not checked
+ */
+function warnMissingFields(props: Record<string, unknown>, skip: readonly string[] = []): void {
+  const rows = Array.isArray(props.data) ? (props.data as Record<string, unknown>[]) : [];
+  const first = rows.find((d) => !!d && typeof d === "object");
+  if (!first || Array.isArray(first[typeof props.children === "string" ? props.children : "children"])) return;
+  const keys = columnsOf(rows);
+  for (const name of FIELD_PROPS) {
+    if (skip.includes(name)) continue;
+    for (const f of [props[name]].flat()) {
+      if (typeof f !== "string" || !missingField(f, f, rows)) continue;
+      const near = closest(f, keys);
+      const text = `ztd-charts: the ${name} field "${f}" is not in the data.${near ? ` Did you mean "${near}"?` : ""} Fields: ${keys.join(", ")}`;
+      if (warnedFields.has(text)) continue;
+      warnedFields.add(text);
+      console.warn(text);
+    }
+  }
 }
 
 /** "sync" is a position pointed at in another chart linked by the same syncId (the tooltip shows only on the chart being pointed at) */
@@ -73,6 +106,8 @@ export interface ChartCtx<T> {
 /** Setup hook every chart calls first */
 // highlight takes a different form in each chart (rows, names, nodes), so it is not read here
 export function useChart<T>(props: Omit<BaseChartProps<T>, "highlight">, defaults: ChartSetupDefaults): ChartCtx<T> {
+  // Bundlers drop this in production builds. The typeof check keeps it safe where there is no process (the standalone bundle in a browser)
+  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") warnMissingFields(props as unknown as Record<string, unknown>, defaults.notFields);
   const p = useChartTheme(props.theme);
   const [node, ref, measuredW] = useMeasuredNode<HTMLDivElement>(props.width);
   const hydrated = useHydrated();

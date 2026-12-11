@@ -160,6 +160,15 @@ export function scaleBand(domain: string[], range: [number, number], padding = 0
   return f;
 }
 
+/**
+ * Default height (px) of horizontal bars: a fixed height per row, so every bar is thick enough for its value label however many rows there are.
+ * 28px a row, or 10px + 14px a bar when a row holds several bars side by side; 2,400px of rows at most (more rows get thinner).
+ * axis adds the room of the value axis (4px above the rows, 18px of tick labels below)
+ */
+export function barRowsHeight(rows: number, perRow: number, axis: boolean): number {
+  return Math.min(2400, Math.max(1, rows) * (perRow > 1 ? 10 + perRow * 14 : 28)) + (axis ? 22 : 0);
+}
+
 export function extent(xs: Iterable<number>): [number, number] {
   let lo = Infinity;
   let hi = -Infinity;
@@ -188,8 +197,11 @@ export interface TimeTick {
   label: string;
 }
 
-/** Time axis ticks: picks day, week, month, quarter or year units to suit the span and width */
-export function timeTicks(t0: number, t1: number, maxTicks: number, locale = DEFAULT_LOCALE): TimeTick[] {
+/**
+ * Time axis ticks: picks hour, day, week, month, quarter or year units to suit the span and width.
+ * dateOnly (every value is a date with no time of day) never gets hour ticks, so a range of one or two days labels each day ("1/1 | 1/2", not "12 AM")
+ */
+export function timeTicks(t0: number, t1: number, maxTicks: number, locale = DEFAULT_LOCALE, dateOnly = false): TimeTick[] {
   const span = t1 - t0;
   if (!(span > 0)) return [{ t: t0, label: formatDate(t0, { locale, month: "short", day: "numeric" }) }];
   const days = span / DAY;
@@ -211,7 +223,7 @@ export function timeTicks(t0: number, t1: number, maxTicks: number, locale = DEF
       inc(d);
     }
   };
-  if (days <= 1.5) {
+  if (days <= 1.5 && !dateOnly) {
     const hours = Math.max(1, Math.ceil(span / 3600000 / Math.max(1, maxTicks)));
     const step = [1, 2, 3, 4, 6, 12].find((h) => h >= hours) ?? 12;
     const s = new Date(d0);

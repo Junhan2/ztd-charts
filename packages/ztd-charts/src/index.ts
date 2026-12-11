@@ -1,4 +1,5 @@
 export * from "./theme/tokens";
+export { lookTheme, withHeatAccent, withSurface, LOOK_MOODS, LOOK_PLACES, type Look, type LookPlace } from "./theme/look";
 export { ThemeProvider, useChartTheme, useChartLocale, useThemeContext, makePainter, resolveThemeInput, type ThemeProviderProps, type ThemeInput, type Painter } from "./theme/context";
 export { contrastRatio, parseColor, mixHex, luminance, pickText } from "./theme/color";
 
@@ -78,7 +79,7 @@ export { validateSpec, formatIssues } from "./spec/validate";
 
 export { squarify, buildTree, partitionAngles, type TreeNode, type Rect } from "./layout/hierarchy";
 export { stack, insideOut, type StackOffset } from "./layout/stack";
-export { sankeyLayout, type SankeyNode, type SankeyLink } from "./layout/sankey";
+export { sankeyLayout, type SankeyNode, type SankeyLink, type SankeyLoop } from "./layout/sankey";
 export { chordLayout } from "./layout/chord";
 export { kde, boxStats, beeswarm, ranks, binEdges, binCounts, binIndex, dotUnit, type BoxStats, type BinOptions } from "./layout/stats";
 export { stratify, type TreeIssue } from "./layout/tree";

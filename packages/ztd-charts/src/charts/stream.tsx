@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { DayFirstProps } from "../core/format";
 import { capTipRows, ChartFrame, Txt } from "../core/ChartFrame";
 import { areaPath, nearestIndex, type Curve } from "../core/geometry";
+import { onDots } from "../core/hatchMark";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { midSwatch, swatch, type Swatch } from "../core/palette";
@@ -195,11 +196,16 @@ export function StreamGraph<T = Row>(props: StreamGraphProps<T>) {
       {c.active !== null ? <line x1={xs(c.active)} x2={xs(c.active)} y1={top} y2={H - bottom} stroke={p.paint("ink")} strokeOpacity={0.55} strokeWidth={1} pointerEvents="none" /> : null}
       {c.showLabels
         ? layers.map((L) =>
-            L.label ? (
-              <Txt key={L.name} x={L.label.x} y={L.label.y} anchor="middle" size={11} weight={700} fill={L.sw.text} opacity={m.fade(D * 0.7, 300)}>
-                {L.name}
-              </Txt>
-            ) : null,
+            L.label
+              ? onDots(
+                  p.theme,
+                  L.sw.fill,
+                  <Txt key={L.name} x={L.label.x} y={L.label.y} anchor="middle" size={11} weight={700} fill={L.sw.text} opacity={m.fade(D * 0.7, 300)}>
+                    {L.name}
+                  </Txt>,
+                  L.name,
+                )
+              : null,
           )
         : null}
       <XAxis c={c as ChartCtx<unknown>} model={model as SeriesModel<unknown>} xs={xs} x0={x0} x1={x1} y={H - bottom + 13} />

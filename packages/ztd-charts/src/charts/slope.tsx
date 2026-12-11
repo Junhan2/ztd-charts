@@ -47,7 +47,7 @@ interface SlopeItem<T> {
 
 /** Slope chart: change in rank and size between two time points */
 export function SlopeChart<T = Row>(props: SlopeChartProps<T>) {
-  const c = useChart(props, { height: (w) => Math.max(200, Math.min(300, w * 0.6)), duration: 900, stagger: 90 });
+  const c = useChart(props, { height: (w) => Math.max(200, Math.min(300, w * 0.6)), duration: 900, stagger: 90, notFields: ["start", "end"] });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];
 
@@ -119,7 +119,7 @@ export function SlopeChart<T = Row>(props: SlopeChartProps<T>) {
   const desc = props.description ?? `${msg.kind}. ${msg.span(model.periods[0], model.periods[1])}: ${items.map((it) => `${it.label} ${c.fv(it.a)}→${c.fv(it.b)}`).join(", ")}.`;
 
   return (
-    <ChartFrame c={c} kind={msg.kind} ariaLabel={props.ariaLabel} description={desc} emptyText={props.data.length && !items.length ? msg.incomplete(model.periods[0], model.periods[1]) : undefined} events={events} tip={tip} renderTip={props.tooltip} className={props.className} style={props.style} theme={props.theme}>
+    <ChartFrame c={c} surface={false} kind={msg.kind} ariaLabel={props.ariaLabel} description={desc} emptyText={props.data.length && !items.length ? msg.incomplete(model.periods[0], model.periods[1]) : undefined} events={events} tip={tip} renderTip={props.tooltip} className={props.className} style={props.style} theme={props.theme}>
       <g aria-hidden="true">
         <line x1={xa} x2={xa} y1={top - 4} y2={H - bottom} stroke={p.paint("line")} />
         <line x1={xb} x2={xb} y1={top - 4} y2={H - bottom} stroke={p.paint("line")} />

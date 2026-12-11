@@ -1,6 +1,6 @@
 # QA report
 
-Generated 2026-11-18 05:45 UTC · Target: production build (`vite build` + `vite preview`) · Browser: Chromium 156.0.8078.4 (Playwright headless shell)
+Generated 2026-12-11 01:13 UTC · Target: production build (`vite build` + `vite preview`) · Browser: Chromium 156.0.8078.4 (Playwright headless shell)
 
 This report collects the numbers measured with Playwright, Vitest and size-limit.
 
@@ -16,12 +16,12 @@ This report collects the numbers measured with Playwright, Vitest and size-limit
 | Shapes outside the svg | 0 | 0 | Pass |
 | Truncated titles | 0 | 0 | Pass |
 | Horizontal overflow (pages) | 0 | 0 | Pass |
-| Text contrast (SVG + HTML) | 15,650 checked, 0 below target, lowest 3.1:1 | WCAG AA 4.5:1 (3:1 for large text) | Pass |
+| Text contrast (SVG + HTML) | 15,626 checked, 0 below target, lowest 3.1:1 | WCAG AA 4.5:1 (3:1 for large text) | Pass |
 | Animation fps (47 charts, 1× CPU) | lowest 60 fps, 0 long tasks | 60 fps, no task over 50ms | Pass |
-| Animation fps (4× CPU slowdown) | lowest 60 fps | for reference (close to a mid-range phone) | - |
-| 10k-point stress (16 charts) | first render up to 65.4ms, replay at least 59.4 fps, hover p95 up to 9.6ms | | see the table |
-| Bundle size (one chart, Brotli) | 11.9 to 26.4 KB, everything 197.5 KB | size-limit budgets | Pass |
-| Unit tests (Vitest) | 983/983 passed | all | Pass |
+| Animation fps (4× CPU slowdown) | lowest 59.4 fps | for reference (close to a mid-range phone) | - |
+| 10k-point stress (16 charts) | first render up to 53.1ms, replay at least 60 fps, hover p95 up to 3.3ms | | see the table |
+| Bundle size (one chart, Brotli) | 12.1 to 29.2 KB, everything 216.9 KB | size-limit budgets | Pass |
+| Unit tests (Vitest) | 1150/1150 passed | all | Pass |
 | Type check | 5 projects | 0 errors | Pass |
 | Lint (ESLint) | 0 errors, 0 warnings | 0 errors | Pass |
 | Accessibility (axe, 6 pages × 2 themes) | 0 violating nodes | 0 | Pass |
@@ -72,11 +72,11 @@ Lowest contrast per chart (gallery, the lowest value across all widths and theme
 
 | Chart | Dark lowest | Light lowest | Texts checked |
 |---|---|---|---|
-| Pie chart | 7.8 | 5.1 | 66 |
+| Pie chart | 7.8 | 5.1 | 60 |
 | Donut chart | 7.8 | 5.6 | 90 |
 | Funnel chart | 7.8 | 5.6 | 102 |
 | Waffle chart | 7.8 | 4.8 | 60 |
-| Treemap | 7.8 | 4.8 | 156 |
+| Treemap | 7.8 | 4.8 | 154 |
 | Sunburst | 5.1 | 4.8 | 78 |
 | Waterfall chart | 7.8 | 4.8 | 128 |
 | Pareto chart | 7.8 | 4.8 | 132 |
@@ -131,69 +131,69 @@ Baseline (no animation): 60 fps, frame interval p95 16.7ms. This means headless 
 | Chart | fps 1× | p95 ms | max ms | dropped frames | long tasks | LoAF max ms | fps 4× | p95 ms 4× | long tasks 4× |
 |---|---|---|---|---|---|---|---|---|---|
 | Pie chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Donut chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Funnel chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.7 | 0 |
-| Waffle chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Treemap | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| Sunburst | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Waterfall chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Pareto chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Marimekko chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Heatmap | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Radar chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Bubble chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Line chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Area chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Streamgraph | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Bar chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Donut chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Funnel chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Waffle chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Treemap | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Sunburst | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Waterfall chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Pareto chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Marimekko chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Heatmap | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Radar chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Bubble chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Line chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Area chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Streamgraph | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Bar chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
 | Radial bar chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
 | Gauge | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Bullet chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.7 | 0 |
-| Sparkline | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Slope chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Dumbbell chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Bullet chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Sparkline | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Slope chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Dumbbell chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.7 | 0 |
 | Lollipop chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Beeswarm | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| Ridgeline | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Sankey diagram | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Chord diagram | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| Calendar heatmap | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Bump chart | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Box / violin plot | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Parallel coordinates | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| Candlestick chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Segmented bar | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60.6 | 16.7 | 0 |
-| Skyline | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Histogram | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Scatter plot | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Tile grid map | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Beeswarm | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Ridgeline | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Sankey diagram | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Chord diagram | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Calendar heatmap | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Bump chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Box / violin plot | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Parallel coordinates | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Candlestick chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Segmented bar | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Skyline | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Histogram | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Scatter plot | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Tile grid map | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 59.4 | 16.8 | 0 |
 | Choropleth map | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Bar race | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| Network | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Timeline | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| Tree | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
+| Bar race | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Network | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.7 | 0 |
+| Timeline | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Tree | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
 | Symbol map | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
-| Flow map | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
-| KPI table | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60.6 | 16.8 | 0 |
+| Flow map | 60 | 16.7 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| KPI table | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
 | Cohort chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.7 | 0 |
-| Horizon chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 60 | 16.8 | 0 |
+| Horizon chart | 60 | 16.8 | 16.8 | 0 | 0 | 0 | 59.4 | 16.7 | 0 |
 
 Several charts moving at once:
 
 | Scene | CPU | fps | p95 ms | max ms | dropped frames | long tasks |
 |---|---|---|---|---|---|---|
 | Gallery, replay all: 2 columns, 4 charts on screen | 1× | 60 | 16.7 | 16.8 | 0 | 0 |
-| Gallery, replay all: 2 columns, 4 charts on screen | 4× | 59.5 | 16.8 | 33.3 | 1 | 0 |
-| Gallery, replay all: 3 columns, 6 charts on screen | 1× | 60 | 16.7 | 16.8 | 0 | 0 |
-| Gallery, replay all: 3 columns, 6 charts on screen | 4× | 60 | 16.8 | 16.8 | 0 | 0 |
-| Examples, entrance on scroll: marketing | 1× | 59.4 | 16.7 | 33.4 | 1 | 0 |
+| Gallery, replay all: 2 columns, 4 charts on screen | 4× | 59.5 | 16.8 | 33.4 | 1 | 0 |
+| Gallery, replay all: 3 columns, 6 charts on screen | 1× | 60 | 16.8 | 16.8 | 0 | 0 |
+| Gallery, replay all: 3 columns, 6 charts on screen | 4× | 56 | 33.3 | 33.4 | 8 | 0 |
+| Examples, entrance on scroll: marketing | 1× | 59.4 | 16.8 | 33.2 | 1 | 0 |
 | Examples, entrance on scroll: portfolio | 1× | 60 | 16.7 | 16.8 | 0 | 0 |
 | Examples, entrance on scroll: retention | 1× | 60 | 16.7 | 16.8 | 0 | 0 |
 | Examples, entrance on scroll: ops | 1× | 60 | 16.8 | 16.8 | 0 | 0 |
-| Examples, entrance on scroll: marketing | 4× | 55.1 | 16.8 | 100 | 2 | 2 (max 65ms) |
-| Examples, entrance on scroll: portfolio | 4× | 58.8 | 16.8 | 50 | 1 | 0 |
-| Examples, entrance on scroll: retention | 4× | 57.5 | 16.8 | 83.3 | 1 | 1 (max 51ms) |
-| Examples, entrance on scroll: ops | 4× | 52.5 | 16.8 | 133.3 | 2 | 3 (max 110ms) |
+| Examples, entrance on scroll: marketing | 4× | 49.5 | 33.4 | 133.3 | 8 | 3 (max 88ms) |
+| Examples, entrance on scroll: portfolio | 4× | 46.4 | 33.4 | 100 | 18 | 1 (max 63ms) |
+| Examples, entrance on scroll: retention | 4× | 39 | 33.4 | 133.3 | 28 | 2 (max 73ms) |
+| Examples, entrance on scroll: ops | 4× | 32.2 | 50 | 200 | 27 | 3 (max 172ms) |
 
 ## 6. 10k-point stress
 
@@ -201,38 +201,38 @@ The `/qa/stress/?type=...` page. First render runs from mounting the chart compo
 
 | Chart | Rows | CPU | Drawing | Data generation ms | First render ms | Loading long tasks | Replay fps | Replay p95 ms | Hover p50 ms | Hover p95 ms | DOM nodes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Line chart | 10,000 | 1× | SVG | 3.9 | 48.2 | 0 | 60 | 16.7 | 3.4 | 6.5 | 228 |
-| Area chart | 10,000 | 1× | SVG | 0.7 | 30.3 | 0 | 60 | 16.7 | 2.8 | 4.4 | 226 |
-| Sparkline | 10,000 | 1× | SVG | 0.6 | 29.4 | 0 | 60 | 16.8 | 2.7 | 4 | 202 |
-| Bubble chart | 10,000 | 1× | Canvas | 1 | 31 | 0 | 60 | 16.7 | 1.7 | 4 | 217 |
-| Scatter plot | 10,000 | 1× | Canvas | 1 | 52.7 | 0 | 60 | 16.7 | 2 | 5.8 | 226 |
-| Heatmap | 10,000 | 1× | Canvas | 0.4 | 25.1 | 0 | 60 | 16.8 | 1.7 | 2.2 | 259 |
-| Beeswarm | 10,000 | 1× | Canvas | 0.6 | 42.5 | 0 | 60 | 16.8 | 1.7 | 2.3 | 240 |
-| Parallel coordinates | 10,000 | 1× | Canvas | 2.2 | 65.4 | 0 | 60 | 16.8 | 1.2 | 2.7 | 218 |
-| Calendar heatmap | 10,000 | 1× | Canvas | 2 | 59 | 0 | 60 | 16.8 | 2 | 3.8 | 640 |
-| Box / violin plot | 10,000 | 1× | SVG | 0.5 | 33.1 | 0 | 60 | 16.8 | 0 | 0 | 150 |
-| Ridgeline | 10,000 | 1× | SVG | 0.8 | 21.4 | 0 | 60 | 16.8 | 0.9 | 1 | 113 |
-| Streamgraph | 10,000 | 1× | SVG | 0.6 | 25.6 | 0 | 60 | 16.8 | 2.3 | 5.3 | 212 |
-| Sankey diagram | 10,000 | 1× | SVG | 2.3 | 26.3 | 0 | 60 | 16.7 | 0 | 0 | 414 |
-| KPI table | 6,240 | 1× | SVG | 3.3 | 32.5 | 0 | 60 | 16.8 | 1.5 | 2.5 | 1,098 |
-| Cohort chart | 1,275 | 1× | SVG | 0.3 | 40.6 | 0 | 59.4 | 16.8 | 2.1 | 9.6 | 2,927 |
-| Horizon chart | 25,000 | 1× | SVG | 1.2 | 52 | 0 | 60 | 16.8 | 1.2 | 2.3 | 919 |
-| Line chart | 10,000 | 4× | SVG | 17.5 | 101.7 | 1 (max 78) | 60 | 16.8 | 7.7 | 9.6 | 228 |
-| Area chart | 10,000 | 4× | SVG | 3.5 | 60.5 | 0 | 60 | 16.7 | 5.9 | 7.1 | 226 |
-| Sparkline | 10,000 | 4× | SVG | 2.1 | 64.5 | 0 | 60 | 16.7 | 4.4 | 5.6 | 202 |
-| Bubble chart | 10,000 | 4× | Canvas | 3.4 | 57.1 | 0 | 55.7 | 33.3 | 1.8 | 4.5 | 217 |
-| Scatter plot | 10,000 | 4× | Canvas | 3.5 | 120.4 | 1 (max 101) | 56.3 | 33.3 | 2.6 | 9.2 | 226 |
-| Heatmap | 10,000 | 4× | Canvas | 4.1 | 69.7 | 0 | 60 | 16.8 | 3.2 | 4 | 259 |
-| Beeswarm | 10,000 | 4× | Canvas | 2.7 | 105.6 | 1 (max 74) | 51.3 | 33.4 | 3.6 | 6 | 240 |
-| Parallel coordinates | 10,000 | 4× | Canvas | 7.1 | 203.7 | 2 (max 116) | 60 | 16.8 | 4.1 | 5.2 | 218 |
-| Calendar heatmap | 10,000 | 4× | Canvas | 6.2 | 195.7 | 2 (max 97) | 59.4 | 16.8 | 4.8 | 7.5 | 640 |
-| Box / violin plot | 10,000 | 4× | SVG | 1.8 | 92.1 | 1 (max 56) | 60 | 16.8 | 0 | 0 | 150 |
-| Ridgeline | 10,000 | 4× | SVG | 2.5 | 79.6 | 1 (max 54) | 60 | 16.7 | 1.7 | 2.8 | 113 |
-| Streamgraph | 10,000 | 4× | SVG | 3.4 | 75.3 | 0 | 60 | 16.8 | 7.9 | 9.2 | 212 |
-| Sankey diagram | 10,000 | 4× | SVG | 10.5 | 68.2 | 0 | 60 | 16.7 | 0 | 0 | 414 |
-| KPI table | 6,240 | 4× | SVG | 13.3 | 128.3 | 2 (max 65) | 60 | 16.8 | 6.7 | 13.1 | 1,098 |
-| Cohort chart | 1,275 | 4× | SVG | 1.7 | 168.6 | 2 (max 86) | 48.2 | 50 | 8.1 | 10.4 | 2,927 |
-| Horizon chart | 25,000 | 4× | SVG | 3.5 | 126.6 | 1 (max 92) | 60 | 16.7 | 4.3 | 6.2 | 919 |
+| Line chart | 10,000 | 1× | SVG | 4.2 | 30.7 | 0 | 60 | 16.7 | 2.4 | 3.3 | 228 |
+| Area chart | 10,000 | 1× | SVG | 0.7 | 30.8 | 0 | 60 | 16.7 | 1.7 | 2.2 | 226 |
+| Sparkline | 10,000 | 1× | SVG | 0.5 | 29.7 | 0 | 60 | 16.8 | 1.6 | 1.8 | 202 |
+| Bubble chart | 10,000 | 1× | Canvas | 1 | 27.1 | 0 | 60 | 16.7 | 0.7 | 1.4 | 217 |
+| Scatter plot | 10,000 | 1× | Canvas | 1.1 | 36.8 | 0 | 60 | 16.8 | 0.8 | 2.9 | 226 |
+| Heatmap | 10,000 | 1× | Canvas | 0.4 | 23.5 | 0 | 60 | 16.8 | 0.9 | 1 | 259 |
+| Beeswarm | 10,000 | 1× | Canvas | 0.7 | 27 | 0 | 60 | 16.8 | 0.8 | 1.3 | 240 |
+| Parallel coordinates | 10,000 | 1× | Canvas | 1.9 | 53.1 | 0 | 60 | 16.8 | 0.9 | 1.7 | 218 |
+| Calendar heatmap | 10,000 | 1× | Canvas | 1.7 | 46.6 | 0 | 60 | 16.8 | 1.1 | 2 | 640 |
+| Box / violin plot | 10,000 | 1× | SVG | 0.7 | 28.4 | 0 | 60 | 16.8 | 0 | 0 | 150 |
+| Ridgeline | 10,000 | 1× | SVG | 1.1 | 27.3 | 0 | 60 | 16.8 | 0.8 | 1 | 113 |
+| Streamgraph | 10,000 | 1× | SVG | 0.7 | 29.3 | 0 | 60 | 16.7 | 2 | 2.3 | 212 |
+| Sankey diagram | 10,000 | 1× | SVG | 2.4 | 33 | 0 | 60 | 16.8 | 0 | 0 | 414 |
+| KPI table | 6,240 | 1× | SVG | 3 | 25.9 | 0 | 60 | 16.8 | 1.5 | 1.9 | 1,098 |
+| Cohort chart | 1,275 | 1× | SVG | 0.3 | 30.2 | 0 | 60 | 16.8 | 1.9 | 2.6 | 2,927 |
+| Horizon chart | 25,000 | 1× | SVG | 1 | 35.2 | 0 | 60 | 16.8 | 1.3 | 1.4 | 919 |
+| Line chart | 10,000 | 4× | SVG | 16.3 | 119.1 | 1 (max 91) | 59.4 | 16.8 | 10.2 | 13.5 | 228 |
+| Area chart | 10,000 | 4× | SVG | 2.4 | 78.9 | 0 | 60 | 16.7 | 7.3 | 8.4 | 226 |
+| Sparkline | 10,000 | 4× | SVG | 2.5 | 73.5 | 0 | 60 | 16.7 | 8 | 11.5 | 202 |
+| Bubble chart | 10,000 | 4× | Canvas | 4.3 | 89.8 | 1 (max 61) | 49.5 | 33.4 | 4.9 | 9.6 | 217 |
+| Scatter plot | 10,000 | 4× | Canvas | 5.2 | 223.4 | 1 (max 187) | 49.5 | 33.4 | 5 | 20.7 | 226 |
+| Heatmap | 10,000 | 4× | Canvas | 2.4 | 116.5 | 1 (max 74) | 60 | 16.8 | 4.7 | 9 | 259 |
+| Beeswarm | 10,000 | 4× | Canvas | 6.2 | 148 | 1 (max 98) | 46.4 | 33.4 | 4.9 | 9.1 | 240 |
+| Parallel coordinates | 10,000 | 4× | Canvas | 6.3 | 255.8 | 2 (max 141) | 60 | 16.8 | 5.2 | 10.5 | 218 |
+| Calendar heatmap | 10,000 | 4× | Canvas | 6.5 | 258.5 | 3 (max 128) | 56.9 | 33.2 | 6 | 7.6 | 640 |
+| Box / violin plot | 10,000 | 4× | SVG | 2.6 | 104.4 | 1 (max 64) | 60 | 16.7 | 0 | 0 | 150 |
+| Ridgeline | 10,000 | 4× | SVG | 5.2 | 88.3 | 1 (max 59) | 60 | 16.7 | 4.4 | 5.6 | 113 |
+| Streamgraph | 10,000 | 4× | SVG | 2.4 | 114.1 | 1 (max 65) | 60 | 16.8 | 10.4 | 12.2 | 212 |
+| Sankey diagram | 10,000 | 4× | SVG | 13 | 97.9 | 1 (max 59) | 58.1 | 16.8 | 0 | 0 | 414 |
+| KPI table | 6,240 | 4× | SVG | 17.3 | 157.2 | 2 (max 78) | 60 | 16.8 | 10.5 | 14 | 1,098 |
+| Cohort chart | 1,275 | 4× | SVG | 1.6 | 147.6 | 2 (max 72) | 45.8 | 50 | 8.3 | 14.6 | 2,927 |
+| Horizon chart | 25,000 | 4× | SVG | 4.6 | 207 | 2 (max 148) | 60 | 16.7 | 7.4 | 9.3 | 919 |
 
 ## 7. Bundle size
 
@@ -240,71 +240,71 @@ size-limit (KB (Brotli, size-limit + rolldown, react external)). Each row bundle
 
 | import | Brotli KB |
 |---|---|
-| `PieChart` | 13.9 |
-| `DonutChart` | 14 |
-| `FunnelChart` | 12.8 |
-| `WaffleChart` | 15.2 |
-| `Treemap` | 12.8 |
-| `SunburstChart` | 13.3 |
-| `WaterfallChart` | 13.6 |
-| `ParetoChart` | 13.8 |
-| `MarimekkoChart` | 13.2 |
-| `Heatmap` | 14.3 |
-| `RadarChart` | 13.7 |
-| `BubbleChart` | 16.8 |
-| `LineChart` | 26.4 |
-| `AreaChart` | 26.4 |
-| `StreamGraph` | 16.6 |
-| `BarChart` | 22.2 |
-| `RadialBarChart` | 11.9 |
-| `GaugeChart` | 12 |
-| `BulletChart` | 12.7 |
-| `Sparkline` | 14.6 |
-| `SlopeChart` | 12.8 |
-| `DumbbellChart` | 12.3 |
-| `LollipopChart` | 13.2 |
-| `BeeswarmChart` | 14.1 |
-| `RidgelineChart` | 13 |
-| `SankeyChart` | 14.6 |
-| `ChordChart` | 12.6 |
-| `CalendarHeatmap` | 15.1 |
-| `BumpChart` | 14.6 |
-| `BoxPlot` | 15.1 |
-| `ParallelCoordinates` | 13.6 |
-| `CandlestickChart` | 20.3 |
-| `SegmentedBar` | 12.5 |
-| `SkylineChart` | 19.5 |
-| `HistogramChart` | 18.5 |
-| `ScatterChart` | 23.3 |
-| `TileMap` | 15.9 |
-| `Choropleth` | 19 |
-| `SymbolMap` | 20.4 |
-| `FlowMap` | 21.1 |
-| `Tree` | 17 |
-| `Timeline` | 20.9 |
-| `BarRace` | 17.9 |
-| `NetworkChart` | 15.9 |
-| `SparkTable` | 15.9 |
-| `CohortChart` | 13.6 |
-| `HorizonChart` | 17.7 |
-| `StatCard` | 15.2 |
-| `LiveLineChart` | 13.8 |
+| `PieChart` | 15.9 |
+| `DonutChart` | 15.8 |
+| `FunnelChart` | 13.1 |
+| `WaffleChart` | 15.3 |
+| `Treemap` | 13.3 |
+| `SunburstChart` | 13.5 |
+| `WaterfallChart` | 13.9 |
+| `ParetoChart` | 14 |
+| `MarimekkoChart` | 13.4 |
+| `Heatmap` | 14.8 |
+| `RadarChart` | 14.1 |
+| `BubbleChart` | 17.3 |
+| `LineChart` | 28.5 |
+| `AreaChart` | 29.2 |
+| `StreamGraph` | 17.1 |
+| `BarChart` | 28.8 |
+| `RadialBarChart` | 12.1 |
+| `GaugeChart` | 12.4 |
+| `BulletChart` | 12.9 |
+| `Sparkline` | 14.9 |
+| `SlopeChart` | 13 |
+| `DumbbellChart` | 12.7 |
+| `LollipopChart` | 13.5 |
+| `BeeswarmChart` | 14.4 |
+| `RidgelineChart` | 13.2 |
+| `SankeyChart` | 15.1 |
+| `ChordChart` | 12.8 |
+| `CalendarHeatmap` | 15.7 |
+| `BumpChart` | 14.8 |
+| `BoxPlot` | 16.7 |
+| `ParallelCoordinates` | 13.8 |
+| `CandlestickChart` | 21.8 |
+| `SegmentedBar` | 12.8 |
+| `SkylineChart` | 19.9 |
+| `HistogramChart` | 18.8 |
+| `ScatterChart` | 23.8 |
+| `TileMap` | 16.3 |
+| `Choropleth` | 19.5 |
+| `SymbolMap` | 21.2 |
+| `FlowMap` | 21.3 |
+| `Tree` | 17.4 |
+| `Timeline` | 21.3 |
+| `BarRace` | 18.2 |
+| `NetworkChart` | 16.2 |
+| `SparkTable` | 16.2 |
+| `CohortChart` | 14 |
+| `HorizonChart` | 18 |
+| `StatCard` | 15.6 |
+| `LiveLineChart` | 14.2 |
 | Map: world (ztd-charts/geo/world) | 24.8 |
 | Map: us-states (ztd-charts/geo/us-states) | 10.7 |
 | Map: kr-sido (ztd-charts/geo/kr-sido) | 5.2 |
-| ChartCard + ChartGrid + ThemeProvider | 5.5 |
+| ChartCard + ChartGrid + ThemeProvider | 5.9 |
 | useChartData + parseCSV | 2.9 |
-| Chart (spec renderer, all charts) | 149.9 |
-| Everything (index.js) | 197.5 |
-| spec: validateSpec + specSchema | 59.2 |
-| Interactive HTML code (React + AreaChart) | 101 |
+| Chart (spec renderer, all charts) | 163.3 |
+| Everything (index.js) | 216.9 |
+| spec: validateSpec + specSchema | 66.7 |
+| Interactive HTML code (React + AreaChart) | 107.2 |
 
 ## 8. Tests, types, lint
 
-- Vitest: 983/983 passed in 237 files. By project: cli 39, mcp 20, landing 5, docs 16, ztd-charts 903.
+- Vitest: 1150/1150 passed in 265 files. By project: cli 40, mcp 20, landing 5, docs 18, ztd-charts 1067.
   - Data helpers (parseCSV quotes, line breaks, BOM, delimiters, currency and percent, fromRows, fromObjects, melt, normalizeData, LTTB), Korean number units (10⁴, 10⁸, 10¹²), scales and time ticks, estimated text widths against measured ones, layouts (squarify, Sankey flow conservation, chord, stack, KDE area of 1, no beeswarm overlap), the motion engine (springs settle with no overshoot, the speed stays continuous when the target changes mid-way, enter/exit), theme contrast (22 token pairs at AA), spec validation messages, the public schemas cross-checked with ajv 2020, suggestions, SSR of 47 charts × 2 themes, empty data, CLI end-to-end tests (including data.url rendered from a local HTTP server), and the 5 MCP tools (in-memory transport and real stdio)
 - Type check: 5 projects, pass.
-- ESLint: 320 files, 0 errors, 0 warnings.
+- ESLint: 337 files, 0 errors, 0 warnings.
 
 ## 9. Accessibility
 
@@ -316,13 +316,13 @@ axe-core (WCAG 2.1 A and AA rules). axe does not check the contrast of text insi
 | /examples | dark | 28 | 0 |
 | /charts/pie | dark | 36 | 0 |
 | /data | dark | 32 | 0 |
-| /docs | dark | 31 | 0 |
+| /docs | dark | 33 | 0 |
 | /playground | dark | 32 | 0 |
 | / | light | 33 | 0 |
 | /examples | light | 28 | 0 |
 | /charts/pie | light | 36 | 0 |
 | /data | light | 32 | 0 |
-| /docs | light | 31 | 0 |
+| /docs | light | 33 | 0 |
 | /playground | light | 32 | 0 |
 
 - Pass: ArrowRight selects the first item, and aria-live announces it (live="Purchase: 58% · 719 (1/4)" tooltip=1)

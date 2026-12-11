@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { AXIS_FONT } from "../core/axis";
 import { CanvasLayer } from "../core/CanvasLayer";
 import { ChartFrame, Txt } from "../core/ChartFrame";
+import { fillClass } from "../core/surface";
 import { lazyArray } from "../core/lazy";
 import { quantileSorted } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
@@ -50,6 +51,8 @@ export interface BeeswarmChartProps<T = Row> extends BaseChartProps<T> {
   showMedian?: boolean;
   /** Above this many points, draw on canvas. Default 2000 */
   canvasThreshold?: number;
+  /** "swarm" spreads the dots so none overlap; "strip" puts every dot of a group on one line, see-through, so crowded values read darker. Default "swarm" */
+  layout?: "swarm" | "strip";
 }
 
 interface Bee<T> {
@@ -72,7 +75,9 @@ export function BeeswarmChart<T = Row>(props: BeeswarmChartProps<T>) {
     const gv = numGetter(props.value, "value");
     return uniq(props.data.flatMap((d, i) => (Number.isFinite(gv(d, i)) ? [gg(d, i)] : [])));
   }, [props.data, props.group, props.value]);
-  const c = useChart(props, { height: () => Math.max(160, Math.min(380, groups0.length * 78 + 30)), duration: 900 });
+  // Strip: every dot of a group on its centre line. A row needs room only for the dots, the median tick and its label, not for a spread
+  const oneLine = props.layout === "strip";
+  const c = useChart(props, { height: () => (oneLine ? Math.max(70, Math.min(480, groups0.length * 40 + 30)) : Math.max(160, Math.min(380, groups0.length * 78 + 30))), duration: 900 });
   const { p, width: W, height: H } = c;
 
   const base = useMemo(() => {
@@ -112,15 +117,15 @@ export function BeeswarmChart<T = Row>(props: BeeswarmChartProps<T>) {
     const strip = props.group && props.showMedian !== false ? 7 : 0;
     byGroup.forEach((ks, gi) => {
       const xs = ks.map((k) => x(base[k].v));
-      const ys = beeswarm(xs, r, { maxSpread: Math.max(r, (band - strip) / 2 - r - 1) });
+      const ys = oneLine ? null : beeswarm(xs, r, { maxSpread: Math.max(r, (band - strip) / 2 - r - 1) });
       ks.forEach((k, j) => {
         const b = base[k];
-        out[k] = { i: k, g: gi, x: xs[j], y: top + band * gi + strip + (band - strip) / 2 + ys[j], value: b.v, label: b.label, hi: props.group ? hiGroup.has(gi) : hiPoint.has(k), datum: b.d };
+        out[k] = { i: k, g: gi, x: xs[j], y: ys ? top + band * gi + strip + (band - strip) / 2 + ys[j] : top + band * gi + band / 2, value: b.v, label: b.label, hi: props.group ? hiGroup.has(gi) : hiPoint.has(k), datum: b.d };
       });
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, base, byGroup, W, H, r, band, hiGroup, hiPoint, dom[0], dom[1]]);
+  }, [pending, base, byGroup, W, H, r, band, hiGroup, hiPoint, dom[0], dom[1], oneLine]);
 
   const D = c.motion.duration ?? 900;
   const marks = useMemo<Mark<Bee<T> | null>[]>(() => {
@@ -171,14 +176,14 @@ export function BeeswarmChart<T = Row>(props: BeeswarmChartProps<T>) {
         const k = Math.max(0, Math.min(1, (t * 1.5 - (b.x - labelW) / Math.max(1, W - labelW) * 0.5) * 2));
         if (k <= 0) continue;
         ctx.fillStyle = b.hi ? acc : neu;
-        ctx.globalAlpha = b.hi ? 0.95 : 0.7;
+        ctx.globalAlpha = oneLine ? (b.hi ? 0.8 : 0.45) : b.hi ? 0.95 : 0.7;
         ctx.beginPath();
         ctx.arc(b.x, b.y, r * k, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
     },
-    [bees, r, W, labelW, p.theme.neutralStrong, p.theme.accent],
+    [bees, r, W, labelW, p.theme.neutralStrong, p.theme.accent, oneLine],
   );
   const ticks = x.ticks(Math.max(2, Math.round(W / 110)));
   const desc = props.description ?? `${msg.kind}. ${msg.desc(n, groups.length, props.group ? groups.map((g, gi) => msg.median(g, c.fv(medians[gi]))).join(", ") : "")}.`;
@@ -227,7 +232,7 @@ export function BeeswarmChart<T = Row>(props: BeeswarmChartProps<T>) {
             if (!b) return null;
             const [cx, cy, rr] = it.v;
             const isA = c.active === b.i;
-            return <circle key={it.key} cx={cx} cy={cy} r={Math.max(0, rr)} fill={b.hi ? accent.fill : p.paint("neutralStrong")} fillOpacity={b.hi ? 0.95 : 0.72} stroke={isA ? p.paint("ink") : "none"} strokeWidth={1.6} onPointerEnter={(e) => c.setActive(b.i, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(b.i)} />;
+            return <circle key={it.key} className={fillClass(p.theme)} cx={cx} cy={cy} r={Math.max(0, rr)} fill={b.hi ? accent.fill : p.paint("neutralStrong")} fillOpacity={oneLine ? (b.hi ? 0.8 : 0.45) : b.hi ? 0.95 : 0.72} stroke={isA ? p.paint("ink") : "none"} strokeWidth={1.6} onPointerEnter={(e) => c.setActive(b.i, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(b.i)} />;
           })
         : c.active !== null && bees[c.active]
           ? <circle cx={bees[c.active].x} cy={bees[c.active].y} r={r + 2} fill="none" stroke={p.paint("ink")} strokeWidth={1.6} pointerEvents="none" />
@@ -240,7 +245,8 @@ export function BeeswarmChart<T = Row>(props: BeeswarmChartProps<T>) {
             const tw = textWidth(text, 10, 700) + 10;
             return (
               <g key={g} opacity={m.fade(D * 0.7, 300)} pointerEvents="none">
-                <line x1={mx0} x2={mx0} y1={y0 + 10} y2={y0 + band - 6} stroke={p.paint("ink")} strokeWidth={1.6} strokeDasharray="3 2" />
+                {/* Strip: a short tick across the dot line, from just under the label */}
+                <line x1={mx0} x2={mx0} y1={oneLine ? y0 + band / 2 - 10 : y0 + 10} y2={oneLine ? y0 + band / 2 + 6 : y0 + band - 6} stroke={p.paint("ink")} strokeWidth={1.6} strokeDasharray="3 2" />
                 <rect x={mx0 - tw / 2} y={y0 - 3} width={tw} height={14} rx={5} fill={p.paint("panel")} opacity={0.92} />
                 <Txt x={mx0} y={y0 + 4} anchor="middle" size={10} weight={700} fill={p.paint("ink")}>
                   {text}

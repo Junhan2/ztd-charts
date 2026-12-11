@@ -536,7 +536,8 @@ export function HistogramChart<T = Row>(props: HistogramChartProps<T>) {
     const w = xb - xa;
     if (w <= 0 || b.counts[k] <= 0) return null;
     const at = yTop(b.counts[k], at0);
-    const r = Math.min(2, w / 4);
+    // Bars follow the theme's mark radius (square in the built-in themes), 2px at most
+    const r = Math.min(p.theme.radiusMark, 2, w / 4);
     const gray = p.paint("neutral");
     const sh = th && !grouped ? pastShare(b, th, log) : 0;
     if (sh <= 0 || sh >= 1 || tpx === null) return <path d={roundRectPath(xa, at, w, base - at, { tl: r, tr: r })} fill={sh >= 1 || hiBins.has(b.i) ? accent : gray} />;
@@ -650,11 +651,6 @@ export function HistogramChart<T = Row>(props: HistogramChartProps<T>) {
               {msg.dot(unit)}
             </Txt>
           </>
-        ) : null}
-        {!n ? (
-          <Txt x={W / 2} y={H / 2} anchor="middle" size={12} fill={p.paint("muted")}>
-            {c.t.empty}
-          </Txt>
         ) : null}
       </g>
     </ChartFrame>

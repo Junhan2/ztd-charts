@@ -2,7 +2,7 @@
 
 A stdio MCP server for ztd charts, so an AI agent can look up the 47 charts, check a chart spec and render it.
 
-[Website](https://charts.ztd.app) · [Gallery](https://charts.ztd.app/docs/) · [GitHub](https://github.com/Junhan2/ztd-charts)
+[Website](https://charts.ztd.app) · [Gallery](https://charts.ztd.app/charts/) · [GitHub](https://github.com/Junhan2/ztd-charts)
 
 ## Tools
 
@@ -35,5 +35,7 @@ Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and o
   }
 }
 ```
+
+With pnpm or bun, put `pnpm dlx ztd-charts-mcp` or `bunx ztd-charts-mcp` after `--` in `claude mcp add`, and use `"command": "pnpm", "args": ["dlx", "ztd-charts-mcp"]` or `"command": "bunx", "args": ["ztd-charts-mcp"]` in the JSON.
 
 Renamed from `@junhanlee/chart-kit-mcp` in 0.2.0. The server name in configs is now `ztd-charts`.

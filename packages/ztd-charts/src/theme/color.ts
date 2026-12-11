@@ -45,6 +45,14 @@ export function composite(top: RGBA, under: RGBA): RGBA {
   return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1];
 }
 
+/** The actual color of top painted at opacity over under (sRGB alpha compositing, as browsers do). Also a plain sRGB mix: opacity of top, the rest of under */
+export function compositeHex(top: string, under: string, opacity: number): string {
+  const a = parseColor(top);
+  const b = parseColor(under);
+  if (!a || !b) return top;
+  return toHex(composite([a[0], a[1], a[2], opacity], b));
+}
+
 function channel(c: number): number {
   const s = c / 255;
   return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -54,6 +62,9 @@ function channel(c: number): number {
 export function luminance(c: RGBA): number {
   return 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
 }
+
+/** Whether a card colour is dark (luminance under 0.2). A colour that cannot be read counts as dark */
+export const isDark = (color: string): boolean => luminance(parseColor(color) ?? [0, 0, 0, 1]) < 0.2;
 
 /** WCAG contrast. 0 when either color is unreadable */
 export function contrastRatio(a: string | RGBA, b: string | RGBA, backdrop?: string | RGBA): number {

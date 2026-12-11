@@ -59,5 +59,7 @@ export default defineConfig([
     target: "es2020",
     external,
     esbuildOptions,
+    // A browser has no process, so the development-only checks can never run here: production drops them from the file
+    define: { "process.env.NODE_ENV": '"production"' },
   },
 ]);

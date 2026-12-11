@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { ChartFrame, Txt } from "../core/ChartFrame";
 import { roundRectPath } from "../core/geometry";
+import { onDots } from "../core/hatchMark";
 import { resolveHighlight } from "../core/highlight";
 import type { Mark } from "../core/motion";
 import { swatch } from "../core/palette";
-import { textWidth, truncate } from "../core/text";
+import { textWidth, truncate, truncateBeside } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
@@ -50,8 +51,12 @@ interface GroupBox<T> {
   pct: number;
 }
 
-const GAP = 3;
-const HEAD = 16;
+const GAP = 4;
+/** Extra space inside each group's right and bottom edges, so groups sit further apart (GAP + GROUP_PAD) than the cells within one group (GAP) */
+const GROUP_PAD = 2;
+const HEAD = 20;
+/** Space before the share in a group header. A no-break space, because resvg (PNG) drops a plain space at the start of a tspan */
+const NBSP = String.fromCharCode(160);
 
 /** Treemap: shares of a hierarchy shown as areas */
 export function Treemap<T = Row>(props: TreemapProps<T>) {
@@ -83,14 +88,16 @@ export function Treemap<T = Row>(props: TreemapProps<T>) {
         if (k.children.length) {
           const head = grouped && r.h > HEAD + 18 && r.w > 40 ? HEAD : 0;
           groups.push({ node: k, rect: r, pct: (k.value / total) * 100 });
-          const inner = { x: r.x, y: r.y + head, w: r.w, h: r.h - head };
+          const inner = { x: r.x, y: r.y + head, w: Math.max(0, r.w - GROUP_PAD), h: Math.max(0, r.h - head - GROUP_PAD) };
           place(k, inner, depth + 1);
         } else {
           cells.push({ i: lv.indexOf(k), node: k, rect: r, hi: hiNodes.has(k), pct: (k.value / total) * 100 });
         }
       });
     };
-    place(tree, { x: 0, y: 0, w: W + GAP, h: H + GAP }, 0);
+    // Top-level groups give back GROUP_PAD at their right and bottom edges, so the root is that much larger and the outermost cells still end at the chart edge
+    const pad = grouped ? GROUP_PAD : 0;
+    place(tree, { x: 0, y: 0, w: W + GAP + pad, h: H + GAP + pad }, 0);
     cells.sort((a, b) => a.i - b.i);
     return { cells, groups, total, lv };
   }, [tree, W, H, props.highlight]);
@@ -153,11 +160,24 @@ export function Treemap<T = Row>(props: TreemapProps<T>) {
       {layout.groups.map((g, k) => {
         const head = g.rect.h > HEAD + 18 && g.rect.w > 40;
         if (!head) return null;
-        const text = `${g.node.label} ${c.pct(g.pct)}`;
+        // The group name sits on a soft bar that ends where the group's cells end, so groups read as sections and not as loose captions
+        const barW = Math.max(0, g.rect.w - GAP - GROUP_PAD);
+        const share = c.pct(g.pct);
+        // The share stays whole (a cut number reads as another value): the name is shortened first, and the share is dropped only when no name fits beside it
+        const beside = truncateBeside(g.node.label, share, barW - 12, 10.5, 600);
+        const name = beside || truncate(g.node.label, barW - 12, 10.5, 600);
         return (
-          <Txt key={g.node.id} x={g.rect.x + 1} y={g.rect.y + HEAD / 2 - 1} size={10.5} weight={500} fill={p.paint("muted")} opacity={m.fade(k * stg * 2, 300)}>
-            {truncate(text, g.rect.w - GAP - 2, 10.5)}
-          </Txt>
+          <g key={g.node.id} opacity={m.fade(k * stg * 2, 300)}>
+            <rect x={g.rect.x} y={g.rect.y} width={barW} height={HEAD - 2} rx={Math.min(p.theme.radiusMark, 4)} fill={p.paint("neutralSoft")} />
+            <Txt x={g.rect.x + 6} y={g.rect.y + (HEAD - 2) / 2} size={10.5} weight={600} fill={p.paint("ink")}>
+              {name}
+              {beside ? (
+                <tspan fill={p.paint("muted")} fontWeight={500}>
+                  {NBSP + share}
+                </tspan>
+              ) : null}
+            </Txt>
+          </g>
         );
       })}
       {m.items.map((it) => {
@@ -175,24 +195,28 @@ export function Treemap<T = Row>(props: TreemapProps<T>) {
           <g key={it.key} opacity={it.exiting ? o * 0.6 : c.dim(cl.i)} className="ztd-mark" onPointerEnter={(e) => c.setActive(cl.i, e.pointerType === "touch" ? "touch" : "pointer")} onClick={() => c.click(cl.i)} style={{ cursor: props.onClick ? "pointer" : undefined }}>
             <path d={roundRectPath(x, y, w, h, Math.min(p.theme.radiusMark + 1, w / 4, h / 4))} fill={sw.fill} opacity={o} />
             {active && c.via === "keyboard" ? <path d={roundRectPath(x + 1, y + 1, w - 2, h - 2, 4)} fill="none" stroke={p.paint("ink")} strokeWidth={2} /> : null}
-            {mode !== "none" && c.showLabels && canOne ? (
-              <g opacity={o * m.fade(cl.i * stg + 200, 260)}>
-                {mode === "value" ? (
-                  <Txt x={x + pad} y={y + pad + fs / 2 + 1} size={fs} weight={700} fill={sw.text}>
-                    {val}
-                  </Txt>
-                ) : (
-                  <Txt x={x + pad} y={y + pad + fs / 2 + 1} size={fs} weight={700} fill={sw.text}>
-                    {truncate(name, w - pad * 2, fs, 700)}
-                  </Txt>
-                )}
-                {canTwo ? (
-                  <Txt x={x + pad} y={y + pad + fs * 1.7 + 2} size={fs - 0.5} weight={500} fill={sw.text}>
-                    {truncate(val, w - pad * 2, fs - 0.5)}
-                  </Txt>
-                ) : null}
-              </g>
-            ) : null}
+            {mode !== "none" && c.showLabels && canOne
+              ? onDots(
+                  p.theme,
+                  sw.fill,
+                  <g opacity={o * m.fade(cl.i * stg + 200, 260)}>
+                    {mode === "value" ? (
+                      <Txt x={x + pad} y={y + pad + fs / 2 + 1} size={fs} weight={700} fill={sw.text}>
+                        {val}
+                      </Txt>
+                    ) : (
+                      <Txt x={x + pad} y={y + pad + fs / 2 + 1} size={fs} weight={700} fill={sw.text}>
+                        {truncate(name, w - pad * 2, fs, 700)}
+                      </Txt>
+                    )}
+                    {canTwo ? (
+                      <Txt x={x + pad} y={y + pad + fs * 1.7 + 2} size={fs - 0.5} weight={500} fill={sw.text}>
+                        {truncate(val, w - pad * 2, fs - 0.5)}
+                      </Txt>
+                    ) : null}
+                  </g>,
+                )
+              : null}
           </g>
         );
       })}

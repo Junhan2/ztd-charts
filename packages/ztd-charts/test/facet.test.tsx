@@ -72,6 +72,38 @@ describe("facet: splitting and layout", () => {
   });
 });
 
+describe("facet: horizontal bars", () => {
+  const rows = ["P", "Q"].flatMap((f, j) => ["A", "B", "C", "D", "E"].map((x, i) => ({ f, x, v: 10 + i * (j ? -1 : 2), w: 5 })));
+  const plan = (chartProps: Record<string, unknown> = {}, over: Partial<FacetInput> = {}) => planFacets(input({ type: "bar", data: rows, by: "f", chartProps: { x: "x", y: ["v", "w"], orientation: "horizontal", layout: "stacked", ...chartProps }, ...over }));
+
+  it("panels are 300px or wider, and as tall as their rows need (28px a row) unless a height is given", () => {
+    // 632px holds two 300px panels (four would fit at 140px); the 558px inside a 600px card holds one
+    expect(facetColumns(632, 4, undefined, 300)).toBe(2);
+    expect(plan().cols).toBe(2);
+    expect(plan({}, { width: 558 }).cols).toBe(1);
+    expect(plan({ orientation: "vertical" }, { width: 558 }).cols).toBe(2);
+    // 5 rows and the value axis; 100% rows with value labels have no axis; a given height wins; vertical bars keep the width-based height
+    expect(plan().ph).toBe(5 * 28 + 22);
+    expect(plan({ layout: "percent" }).ph).toBe(5 * 28);
+    expect(plan({ layout: "percent", showLabels: false }).ph).toBe(5 * 28 + 22);
+    expect(plan({}, { height: 200 }).ph).toBe(200);
+    expect(plan({ orientation: "vertical" }).ph).toBeLessThanOrEqual(180);
+  });
+  it("sorted bars order each panel by its own values, so every panel draws its row names; the chart's own axis settings reach the panels", () => {
+    // Same rows in the same order: names in the left column only
+    expect(plan().panels.map((p) => p.props.showYAxis !== false)).toEqual([true, false]);
+    expect(plan({ sort: true }).panels.map((p) => p.props.showYAxis !== false)).toEqual([true, true]);
+    const html = renderToStaticMarkup(<Chart spec={{ type: "bar", data: rows, encoding: { x: "x", y: ["v", "w"] }, options: { orientation: "horizontal", layout: "stacked", sort: true }, facet: { by: "f" } }} width={632} animate={false} />);
+    const firstName = html.split('data-facet="').slice(1).map((part) => /<text x="0"[^>]*>([^<]*)<\/text>/.exec(part)?.[1]);
+    // P grows from A to E and Q shrinks, so their largest rows differ
+    expect(firstName).toEqual(["E", "A"]);
+    // Both panels are in the bottom row, so both take the chart's showXAxis as given; unset stays unset (the chart's default)
+    expect(plan().panels.map((p) => p.props.showXAxis)).toEqual([undefined, undefined]);
+    expect(plan({ showXAxis: false }).panels.map((p) => p.props.showXAxis)).toEqual([false, false]);
+    expect(plan({ showYAxis: false }).panels.map((p) => p.props.showYAxis)).toEqual([false, false]);
+  });
+});
+
 describe("facet: shared and free value axes", () => {
   it("a shared value axis is measured once over all rows and is the same in every panel", () => {
     const plan = planFacets(input());
@@ -82,8 +114,8 @@ describe("facet: shared and free value axes", () => {
     const xs = orders.map((r) => Date.parse(`${r.week}T00:00:00`));
     expect(plan.panels[0].props.xDomain).toEqual(extent(xs));
     // Value axis labels only in the left column, x labels only on panels with nothing below (with 8 panels in 4 columns, the 4 in the bottom row)
-    expect(plan.panels.map((p) => p.props.showYAxis)).toEqual([true, false, false, false, true, false, false, false]);
-    expect(plan.panels.map((p) => p.props.showXAxis)).toEqual([false, false, false, false, true, true, true, true]);
+    expect(plan.panels.map((p) => p.props.showYAxis !== false)).toEqual([true, false, false, false, true, false, false, false]);
+    expect(plan.panels.map((p) => p.props.showXAxis !== false)).toEqual([false, false, false, false, true, true, true, true]);
   });
   it("with a shared axis, panels with different date ranges get the same x ticks (position and label form), and a free axis is per panel", () => {
     // One region spans January to December, the other June to August. Both panels are in the bottom row, so both draw x labels
@@ -122,8 +154,8 @@ describe("facet: shared and free value axes", () => {
     const plan = planFacets(input({ scale: "free" }));
     for (const pn of plan.panels) {
       expect(pn.props.yDomain).toBeUndefined();
-      expect(pn.props.showYAxis).toBe(true);
-      expect(pn.props.showXAxis).toBe(true);
+      expect(pn.props.showYAxis).not.toBe(false);
+      expect(pn.props.showXAxis).not.toBe(false);
     }
     // Each panel draws different y tick labels
     const html = renderToStaticMarkup(<Chart spec={spec({ facet: { by: "region", scale: "free" } })} width={632} animate={false} />);

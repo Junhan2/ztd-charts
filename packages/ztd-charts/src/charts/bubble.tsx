@@ -254,6 +254,9 @@ function PointChart<T>(props: PointProps<T>) {
   const xMaxAbs = Math.max(Math.abs(xDom[0]), Math.abs(xDom[1]));
   const yFmt = useMemo(() => makeTickFormatter(props.format, c.locale, yMaxAbs), [props.format, c.locale, yMaxAbs]);
   const xFmt = useMemo(() => makeTickFormatter(props.xFormat, c.locale, xMaxAbs), [props.xFormat, c.locale, xMaxAbs]);
+  // The tooltip, table, description and hexbin ranges keep the full format (currency ticks go compact from 1e5, and an axis of whole ticks drops the cents)
+  const xVal = xFmt.full ?? xFmt;
+  const yVal = yFmt.full ?? yFmt;
   // Hexbin density puts its color legend in the top row (the same row as the y axis title)
   const top = hex && props.binLegend !== false ? HEX_TOP : props.yLabel ? 20 : 10;
   const bottom = PLOT_BOTTOM;
@@ -291,10 +294,10 @@ function PointChart<T>(props: PointProps<T>) {
     [raw, hi, W, H, xDom[0], xDom[1], yDom[0], yDom[1], rMin, rMax, hex]);
   // Hexbin density: count the points inside the axis ranges (excluding those outside a zoom or fixed range) in screen coordinates, in one pass. kit.hex builds the cells, items, tooltip and screen reader text
   const hv = useMemo(
-    () => hex && hex.view<T>(props, { raw, x, y, box, left, c, xFmt }),
+    () => hex && hex.view<T>(props, { raw, x, y, box, left, c, xFmt: xVal }),
     // Scale functions are rebuilt on every render, so compare their range numbers, and watch only the props hexbin density reads (so a parent re-render does not recount the points)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hex, raw, box, left, xDom[0], xDom[1], yDom[0], yDom[1], c.lang, c.locale, xFmt, c.fmt, props.binSize, props.colorSteps, props.binDomain?.[0], props.binDomain?.[1], props.binLegend, props.xFormat, props.format, props.unit, props.xLabel, props.yLabel],
+    [hex, raw, box, left, xDom[0], xDom[1], yDom[0], yDom[1], c.lang, c.locale, xVal, c.fmt, props.binSize, props.colorSteps, props.binDomain?.[0], props.binDomain?.[1], props.binLegend, props.xFormat, props.format, props.unit, props.xLabel, props.yLabel],
   );
 
   const order = useMemo(() => [...dots].sort(drawOrder), [dots]);
@@ -417,18 +420,18 @@ function PointChart<T>(props: PointProps<T>) {
         ? hv.events
         : lazyArray(dots.length, (k) => {
         const d = dots[k];
-        const e: ChartEvent<T> = { datum: d.datum, index: d.i, key: `${d.i}`, label: d.label || msg.nth(d.i + 1), value: hasSize ? d.vs : d.vy, formatted: `x ${xFmt(d.vx)}, y ${fv(d.vy)}${hasSize ? `, ${msg.sizeWord} ${fmt(d.vs)}` : ""}` };
+        const e: ChartEvent<T> = { datum: d.datum, index: d.i, key: `${d.i}`, label: d.label || msg.nth(d.i + 1), value: hasSize ? d.vs : d.vy, formatted: `x ${xVal(d.vx)}, y ${fv(d.vy)}${hasSize ? `, ${msg.sizeWord} ${fmt(d.vs)}` : ""}` };
         if (d.si >= 0) e.series = seriesNames[d.si];
         return e;
       }),
     // The table uses the tooltip's format: y with its unit (not shortened like axis ticks)
-    [dots, hasSize, xFmt, fv, fmt, msg, seriesNames, hv],
+    [dots, hasSize, xVal, fv, fmt, msg, seriesNames, hv],
   );
 
   let tip: TooltipData | null = hv ? hv.tip(c.active) : null;
   if (c.active !== null && dots[c.active]) {
     const d = dots[c.active];
-    const rows: TooltipRow[] = [{ label: props.xLabel ?? "x", value: xFmt(d.vx) }, { label: props.yLabel ?? "y", value: c.fv(d.vy) }, ...(hasSize ? [{ label: msg.size, value: c.fmt(d.vs), color: d.hi ? accent.fill : p.paint("neutral") }] : [])];
+    const rows: TooltipRow[] = [{ label: props.xLabel ?? "x", value: xVal(d.vx) }, { label: props.yLabel ?? "y", value: c.fv(d.vy) }, ...(hasSize ? [{ label: msg.size, value: c.fmt(d.vs), color: d.hi ? accent.fill : p.paint("neutral") }] : [])];
     if (colors && d.si >= 0) rows.unshift({ label: seriesNames[d.si], value: "", color: colors[d.si].fill, strong: true });
     if (st && fit && fitLine) rows.push({ label: st.slope, value: `${fit.slope > 0 ? "+" : ""}${c.fv(fit.slope)}`, strong: false }, { label: "R²", value: fit.r2.toFixed(2), strong: false });
     tip = { x: d.x, y: d.y - d.r, title: d.label || msg.nth(d.i + 1), rows };
@@ -482,13 +485,13 @@ function PointChart<T>(props: PointProps<T>) {
 
   const xTicks = x.ticks(Math.max(2, Math.round(W / 110)));
   const xTitle = xTitleAt(box);
-  const baseDesc = msg.desc(hasSize, n, [xFmt(xmn), xFmt(xmx), yFmt(ymn), yFmt(ymx)]);
+  const baseDesc = msg.desc(hasSize, n, [xVal(xmn), xVal(xmx), yVal(ymn), yVal(ymx)]);
   // The scatter sentence is built by counting every point. Memoized so it is not recounted on every render (animation frame)
   const scatterDesc = useMemo(() => {
     if (!kit || !st || !hasScatterOptions) return "";
-    const refs = [...(refX === undefined ? [] : [`x ${xFmt(refX)}`]), ...(refY === undefined ? [] : [`y ${fv(refY)}`])];
+    const refs = [...(refX === undefined ? [] : [`x ${xVal(refX)}`]), ...(refY === undefined ? [] : [`y ${fv(refY)}`])];
     return kit.describe(st, { points: raw, seriesNames, fit, xName: props.xLabel ?? "x", yName: props.yLabel ?? "y", refs, refX, refY, quadrants: quadrantNames, hull });
-  }, [kit, st, hasScatterOptions, refX, refY, xFmt, fv, raw, seriesNames, fit, props.xLabel, props.yLabel, quadrantNames, hull]);
+  }, [kit, st, hasScatterOptions, refX, refY, xVal, fv, raw, seriesNames, fit, props.xLabel, props.yLabel, quadrantNames, hull]);
   // Scatter: when no point falls inside the fixed range (zoom), state the reason in the picture and description instead of showing empty axes
   const outOfRange = useMemo(
     () => (kit && st && (fixedX || fixedY) && kit.noneInside(raw, xDom, yDom) ? st.outOfRange : ""),
@@ -502,6 +505,7 @@ function PointChart<T>(props: PointProps<T>) {
   return (
     <ChartFrame
       c={c}
+      surface={hex ? false : undefined}
       kind={hasSize ? msg.bubble : msg.scatter}
       ariaLabel={props.ariaLabel}
       description={desc}

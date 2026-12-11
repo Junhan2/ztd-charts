@@ -45,7 +45,7 @@
           "description": "Series field (long tables) (string)"
         },
         "lower": {
-          "description": "Lower bound of the range band. In wide tables an array in the order of y (number)",
+          "description": "Lower bound of the range band. In wide tables an array in the order of y. With one y field, an array draws nested bands, outermost first (number)",
           "anyOf": [
             {
               "type": "string"
@@ -60,7 +60,7 @@
           ]
         },
         "upper": {
-          "description": "Upper bound of the range band. Same shape as lower (number)",
+          "description": "Upper bound of the range band. Same shape as lower; with one y field, each field pairs with the lower field in the same position (number)",
           "anyOf": [
             {
               "type": "string"
@@ -173,7 +173,7 @@
           "default": false
         },
         "annotations": {
-          "description": "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading. [{ type, x, y, from, label }]",
+          "description": "Notes drawn on the chart: target band, period, reference line, event, forecast, trend line, weekend shading, and a note (a short remark tied to one point). [{ type, x, y, from, label }]",
           "type": "array",
           "items": {
             "type": "object",
@@ -188,15 +188,16 @@
                   "event",
                   "forecast",
                   "trend",
-                  "weekends"
+                  "weekends",
+                  "note"
                 ],
-                "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x)"
+                "description": "\"band\" shaded range | \"line\" reference line | \"event\" marker | \"forecast\" dashed from here on | \"trend\" least-squares line | \"weekends\" shading (date x) | \"note\" a short remark tied to one point (line, area, vertical bar)"
               },
               "x": {
-                "description": "event: the x value. band: [from, to] on x"
+                "description": "event, note: the x value. band: [from, to] on x"
               },
               "y": {
-                "description": "line: the y value. band: [low, high] on y",
+                "description": "line: the y value. band: [low, high] on y. note: the y of the point (optional: the highlighted series' value, or the top of the bar, at x)",
                 "anyOf": [
                   {
                     "type": "number"
@@ -385,6 +386,9 @@
     "theme": {
       "$ref": "#/$defs/theme"
     },
+    "look": {
+      "$ref": "#/$defs/look"
+    },
     "facet": {
       "type": "object",
       "description": "Small multiples: the same chart once per value of one field, in a grid, with hover shared across panels. For when one chart would hold too many series to read",
@@ -399,7 +403,7 @@
         "columns": {
           "type": "integer",
           "minimum": 1,
-          "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more"
+          "description": "Most panels per row. Without it, as many as fit at a panel width of 140px or more (300px for horizontal bars)"
         },
         "scale": {
           "enum": [
@@ -552,12 +556,26 @@
                       "dash",
                       "circle"
                     ]
+                  },
+                  "hatch": {
+                    "type": "boolean"
+                  },
+                  "hollow": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
               }
             }
           ]
+        },
+        "legendPosition": {
+          "enum": [
+            "below",
+            "beside"
+          ],
+          "default": "below",
+          "description": "\"below\" (default) puts the legend on its own rows under the subtitle, starting at the left. \"beside\" puts it to the right of the subtitle while it fits on that row"
         },
         "sample": {
           "anyOf": [
@@ -627,6 +645,55 @@
           }
         }
       ]
+    },
+    "look": {
+      "type": "object",
+      "description": "A mood, step, place and brand colour applied over theme. For example { \"mood\": \"print\", \"step\": 2, \"place\": \"report\" }",
+      "properties": {
+        "mood": {
+          "enum": [
+            "print",
+            "night"
+          ],
+          "description": "\"print\" (off-white sheet) or \"night\" (deep ink). Without it the theme's tokens are used"
+        },
+        "step": {
+          "enum": [
+            1,
+            2
+          ],
+          "default": 1,
+          "description": "1 draws colours and shapes only (default). 2 also lays a surface on the data marks (print grain, night gradient)"
+        },
+        "place": {
+          "enum": [
+            "daily",
+            "report",
+            "story",
+            "poster"
+          ],
+          "description": "Where the chart is seen. \"daily\" (a screen looked at every day) stays flat even at step 2, unless surface is named"
+        },
+        "accent": {
+          "type": "string",
+          "description": "Brand colour that replaces the accent, such as \"#E4572E\". Accent text, text on the accent and the tint are derived from it with the contrast rules kept"
+        },
+        "palette": {
+          "enum": [
+            "tints"
+          ],
+          "description": "\"tints\" turns the grey fills (other items) into lighter shades of the accent, so the chart reads as one hue in several strengths. Without it they stay grey"
+        },
+        "surface": {
+          "enum": [
+            "gradient",
+            "grain",
+            "dither"
+          ],
+          "description": "The surface at step 2 in place of the mood's own: \"gradient\", \"grain\" or \"dither\" (a fine dot screen in each mark's own colour, fading toward its base). No effect at step 1. In a daily place, naming it turns the surface on"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

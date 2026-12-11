@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 
 import { AXIS_FONT, HoverLine } from "../core/axis";
 import { changeRatio, signedPercent } from "../core/brush";
 import { ChartFrame, Txt } from "../core/ChartFrame";
+import { fillClass } from "../core/surface";
 import { makeFormatter, withUnit, type DayFirstProps, type FormatSpec, type ValueFormatter } from "../core/format";
 import { evenIndex, polyline, r2 } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
@@ -367,7 +368,7 @@ export function SparkTable<T = Row>(props: SparkTableProps<T>) {
         const mid = headH + i * rowH + rowH / 2;
         return (
           <g key={i} opacity={fade < 1 ? fade : undefined}>
-            {bars && barMax > 0 ? <rect x={r2(lay.valueX - lay.valueW + 12)} y={r2(mid - 3)} width={r2((BAR_W * Math.max(0, v || 0)) / barMax)} height={6} rx={3} fill={p.paint(hi.has(i) ? "accent" : "neutral")} /> : null}
+            {bars && barMax > 0 ? <rect className={fillClass(p.theme)} x={r2(lay.valueX - lay.valueW + 12)} y={r2(mid - 3)} width={r2((BAR_W * Math.max(0, v || 0)) / barMax)} height={6} rx={3} fill={p.paint(hi.has(i) ? "accent" : "neutral")} /> : null}
             <Txt x={lay.valueX} y={mid} size={12} weight={700} anchor="end" fill={ink}>
               {r.fmt(v)}
             </Txt>

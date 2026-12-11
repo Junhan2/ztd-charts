@@ -7,14 +7,17 @@ export const AXIS_FONT = 10.5;
 
 /** Tick labels. When the shortened labels collide (Korean 10만, 10만, 10.1만), that axis alone uses full numbers. locale is the locale used then (the chart's c.locale) */
 export function tickLabels(ticks: readonly number[], fmt: ValueFormatter, locale?: string): string[] {
-  const out = ticks.map(fmt);
+  const tf = fmt as TickFormatter;
+  // A format with a short form for whole ticks (currency) uses it when every tick is whole ("$0 | $200"), and its full format when one is not ("$3.00 | $3.50", not "$3 | $3.50")
+  const whole = tf.whole && ticks.every(Number.isInteger) ? tf.whole : undefined;
+  const out = ticks.map(whole ?? tf.full ?? fmt);
   if (new Set(out).size === out.length) return out;
-  // On a collision, use as many decimals as the tick step needs (a step of 0.00001 gets 5, so very small values do not all become "0")
+  // On a collision, use as many decimals as the tick step needs (a step of 0.00001 gets 5, so very small values do not all become "0"). Whole currency ticks need none ("$1,230,000", not "$1,230,000.00")
   let step = Infinity;
   for (let i = 1; i < ticks.length; i++) step = Math.min(step, Math.abs(ticks[i] - ticks[i - 1]));
-  const digits = step > 0 && Number.isFinite(step) ? Math.min(20, Math.max(2, Math.ceil(-Math.log10(step) - 1e-9))) : 2;
+  const digits = whole ? 0 : step > 0 && Number.isFinite(step) ? Math.min(20, Math.max(2, Math.ceil(-Math.log10(step) - 1e-9))) : 2;
   // Keep the format (%, currency, prefix and suffix) with more decimals when it has such a version and that separates the labels
-  const more = (fmt as TickFormatter).withDigits?.(digits);
+  const more = tf.withDigits?.(digits);
   const kept = more ? ticks.map(more) : null;
   if (kept && new Set(kept).size === kept.length) return kept;
   return ticks.map((t) => formatNumber(t, { locale, maximumFractionDigits: digits }));

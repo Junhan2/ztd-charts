@@ -1,12 +1,4 @@
-import { composite, contrastRatio, mixHex, parseColor, pickText, toHex } from "../theme/color";
-
-/** The actual color of top painted at opacity over under (sRGB alpha compositing, as browsers do) */
-function compositeHex(top: string, under: string, opacity: number): string {
-  const a = parseColor(top);
-  const b = parseColor(under);
-  if (!a || !b) return top;
-  return toHex(composite([a[0], a[1], a[2], opacity], b));
-}
+import { compositeHex, contrastRatio, isDark, mixHex, parseColor, pickText, toHex } from "../theme/color";
 import type { Painter } from "../theme/context";
 import { cssVarName, lightTheme, type ColorToken } from "../theme/tokens";
 
@@ -104,6 +96,34 @@ export function legendFill(p: Painter, c: string | undefined): string {
 }
 
 /**
+ * Colour of the hatch stripes on a swatch: the colour of text on it, which always reads against it. On a mixed grey it is the theme's ink,
+ * which shows on every step between the two neutrals, so the card legend can name the same colour without colour maths (legendHatchInk)
+ */
+export function hatchInk(p: Painter, sw: Swatch): string {
+  return sw.role === "mix" ? p.paint("ink") : sw.text;
+}
+
+/** hatchInk for legend color text: a token name gives that token's text colour, anything else (a mixed grey, a pale neutral, another colour) the theme's ink */
+export function legendHatchInk(p: Painter, c: string | undefined): string {
+  return p.paint(c === "accent" ? "onAccent" : c === "ink" ? "onInk" : c === "neutralStrong" ? "onNeutralStrong" : "ink");
+}
+
+/** Line at the value end of a hollow mark: a highlighted mark keeps the accent, every other one takes the theme's ink (a pale grey line would barely show against the card) */
+export function hollowEdge(p: Painter, sw: Swatch): string {
+  return sw.role === "accent" ? sw.fill : p.paint("ink");
+}
+
+/** hollowEdge for legend color text: "accent" keeps the accent, anything else takes the ink */
+export function legendHollowEdge(p: Painter, c: string | undefined): string {
+  return p.paint(c === "accent" ? "accent" : "ink");
+}
+
+/** Face of a hollow mark: half the neutral grey, or a fifth of the accent on a highlighted mark, mixed into the card, so it reads as the bar not filled yet */
+export function hollowFace(p: Painter, accent: boolean): string {
+  return accent ? p.mix("accent", "panel", 0.22) : p.mix("neutral", "panel", 0.5);
+}
+
+/**
  * categorical for points (scatter series). The faintest neutral step has only 1.3 to 1.4:1 contrast with the card background on a 4px-radius point, so it is nearly invisible;
  * the steps are set as if there were one more and the last one is dropped. With two series, the non-highlighted series uses ink instead of neutral
  */
@@ -147,11 +167,34 @@ export function sequential(p: Painter, t: number, min = 0.1, token: "accent" | "
   return { fill: p.paint(token), opacity, text: readableOn(p, raw), raw };
 }
 
-/** Color scale options: reverse flips it, center is the midpoint value (gray below it), steps is the number of steps (2 to 12) */
+/** Color scale options: reverse flips it, center is the midpoint value (gray below it), steps is the number of steps (2 to 12), heat colours the values (above the center) yellow to red */
 export interface ColorScaleOptions {
   reverse?: boolean;
   center?: number;
   steps?: number;
+  heat?: boolean;
+}
+
+/** The heat scale's seven stops, lowest value first, on a light card and on a dark card (card luminance under 0.2) */
+const HEAT_LIGHT = ["#FAF5D3", "#F9DC82", "#FEB43A", "#F77F00", "#E53E09", "#B91319", "#80041A"];
+const HEAT_DARK = ["#4D1C1A", "#811E1B", "#BC2A12", "#E35D00", "#F69900", "#FBCA43", "#FEED8C"];
+
+/**
+ * The accent that goes with the heat scale on a light card and on a dark one: the scale at .64 (orange-red, amber). The red end reads as an error,
+ * and at this point the theme's own text on the accent still keeps 4.5:1. Written out (a test keeps the two in step with the scale), so the spec renderer does not carry the scale for charts that never use it
+ */
+const HEAT_ACCENT = ["#E84808", "#F38F00"];
+export const heatAccent = (panel: string): string => HEAT_ACCENT[isDark(panel) ? 1 : 0];
+
+/** A 0 to 1 value on the heat scale for this card: an opaque colour, linear in sRGB between the two nearest stops */
+export function heatColor(panel: string, t: number): string {
+  const stops = isDark(panel) ? HEAT_DARK : HEAT_LIGHT;
+  const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const a = parseColor(stops[i])!;
+  const b = parseColor(stops[i + 1])!;
+  const f = x - i;
+  return toHex([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, 1]);
 }
 
 /**
@@ -169,13 +212,17 @@ export function scaleT(t: number, o: ColorScaleOptions): number {
   return k;
 }
 
-/** Cell color adjusted by the color scale options (gray or accent by the sign of scaleT, intensity by its absolute value) */
+/** Cell color adjusted by the color scale options (gray or accent by the sign of scaleT, intensity by its absolute value; with heat, values at or above 0 take the heat scale) */
 export function scaleSwatch(p: Painter, t: number, min: number, o: ColorScaleOptions): ReturnType<typeof sequential> {
   const k = scaleT(t, o);
+  if (o.heat && k >= 0) {
+    const raw = heatColor(p.theme.panel, k);
+    return { fill: raw, opacity: 1, text: readableOn(p, raw), raw };
+  }
   return sequential(p, Math.abs(k), min, k < 0 ? "neutralStrong" : "accent");
 }
 
 /** Bundles the color scale options (steps 2 to 12). With nothing set, scaleT returns t unchanged and scaleSwatch equals sequential */
-export function colorScaleOf(reverse: boolean | undefined, center: number | undefined, steps: number | undefined): ColorScaleOptions {
-  return { reverse, center, steps: steps === undefined ? undefined : Math.max(2, Math.min(12, Math.round(steps))) };
+export function colorScaleOf(reverse: boolean | undefined, center: number | undefined, steps: number | undefined, scale?: "accent" | "heat"): ColorScaleOptions {
+  return { reverse, center, steps: steps === undefined ? undefined : Math.max(2, Math.min(12, Math.round(steps))), heat: scale === "heat" || undefined };
 }
