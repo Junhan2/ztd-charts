@@ -73,6 +73,29 @@ const MAX_BARS = 60;
 /** Number of top items shown as bars when there are more than MAX_BARS */
 const TOP_N = 7;
 
+/** Words of a column name for values that mean nothing when added up: rates, averages, unit prices, scores */
+const RATE_WORD = /^(rates?|ratios?|percent|percentage|pct|avg|average|mean|median|per|prices?|scores?|ratings?|index|cvr|ctr|cpc|cpa|cpm|roas|roi|nps|arpu|temperature)$/;
+const RATE_KO = /([율률]|비율|평균|점수|평점|단가|가격|지수|온도|퍼센트|중앙값)(\s*\(.*\))?$/;
+/** Shares of one whole add up, also when only some of the parts are listed */
+const SHARE_NAME = /(share|비중|점유율|구성비)/i;
+
+/**
+ * Whether the sum of a value column means something. Without it, no "Other" row, pie, Pareto or treemap: 54 conversion rates do not make one of 28.5%.
+ * Percentages whose total is about 100% are the parts of one whole, so they add up whatever the column is called
+ */
+function addsUp(rows: readonly Record<string, unknown>[], name: string): boolean {
+  if (SHARE_NAME.test(name)) return true;
+  const raw = rows.map((r) => r[name]);
+  const nums = raw.map((v) => toNumber(v)).filter(Number.isFinite);
+  const total = nums.reduce((a, v) => a + v, 0);
+  const words = name.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+  const percent = name.includes("%") || raw.some((v) => typeof v === "string" && /%\s*$/.test(v));
+  // Every value between 0 and 1, and not only 0 and 1: ratios
+  const ratio = nums.every((v) => v >= 0 && v <= 1) && nums.some((v) => !Number.isInteger(v));
+  if (!percent && !ratio && !words.some((w) => RATE_WORD.test(w)) && !RATE_KO.test(name.trim())) return true;
+  return nums.every((v) => v >= 0) && (Math.abs(total - 100) <= 1 || (ratio && Math.abs(total - 1) <= 0.01));
+}
+
 export function profileData(rows: readonly Record<string, unknown>[]): DataProfile {
   const sample = rows.slice(0, 5000);
   const names = uniq(sample.slice(0, 200).flatMap((r) => Object.keys(r ?? {})));
@@ -127,15 +150,15 @@ function mk(type: string, score: number, reason: string, rows: readonly Record<s
 /**
  * Many items (more than 12 distinct names) as horizontal bars, largest first. Up to MAX_BARS, every item is drawn.
  * With more, the 7 largest are drawn and the rest are added up as one "Other" row. When the rest sum to more than the largest bar, that row would flatten the others,
- * so the 8 largest are drawn and the card says how many there are in all. The shortened data is 8 rows, so the 8 rows MCP shows are all of it
+ * so the 8 largest are drawn and the card says how many there are in all. The same goes for values that do not add up (rates, averages). The shortened data is 8 rows, so the 8 rows MCP shows are all of it
  */
-function rankedBars(rows: readonly Record<string, unknown>[], label: string, value: string, t: (en: string, ko: string) => string): Suggestion {
+function rankedBars(rows: readonly Record<string, unknown>[], label: string, value: string, adds: boolean, t: (en: string, ko: string) => string): Suggestion {
   const n = rows.length;
   if (n <= MAX_BARS)
     return mk("bar", 0.88, t(`${n} items: horizontal bars, largest first, keep every name and value readable`, `항목이 ${n}개라 큰 값부터 가로 막대로 놓아 이름과 값을 모두 읽을 수 있어요`), rows, { x: label, y: value }, { orientation: "horizontal", sort: true });
   const ranked = rows.map((r) => ({ name: r[label], v: toNumber(r[value]) })).filter((x) => Number.isFinite(x.v)).sort((a, b) => b.v - a.v);
   const restSum = ranked.slice(TOP_N).reduce((a, x) => a + x.v, 0);
-  const withOther = ranked.length > TOP_N && restSum <= ranked[0].v;
+  const withOther = adds && ranked.length > TOP_N && restSum <= ranked[0].v;
   const shown = ranked.slice(0, withOther ? TOP_N : TOP_N + 1);
   const left = ranked.length - shown.length;
   const data = shown.map((x) => ({ [label]: x.name, [value]: x.v }));
@@ -306,6 +329,7 @@ export function suggestCharts(rows: readonly Record<string, unknown>[], opts: { 
       const k = cat.distinct;
       const vals = rows.map((r) => toNumber(r[v0.name])).filter(Number.isFinite);
       const allPos = vals.every((v) => v >= 0);
+      const adds = addsUp(rows, v0.name);
       const hasNeg = vals.some((v) => v < 0);
       const sorted = [...vals].sort((a, b) => b - a);
       const tot = sorted.reduce((a, b) => a + b, 0) || 1;
@@ -315,17 +339,17 @@ export function suggestCharts(rows: readonly Record<string, unknown>[], opts: { 
       const last = String(rows[rows.length - 1]?.[cat.name] ?? "").trim();
       const ends = WATERFALL_START.test(first) || WATERFALL_END.test(last) || (isPeriod(first) && isPeriod(last)) || cats.some((c) => c !== cat && rows.some((r) => TOTAL_WORD.test(String(r[c.name]))));
       if (hasNeg && n >= 3) out.push(mk("waterfall", ends ? 0.9 : 0.78, t("Positive and negative values are mixed, so a waterfall separates the ups and downs", "양수와 음수가 섞여 있어 폭포 차트로 증감을 나눠요"), rows, { label: cat.name, value: v0.name }));
-      if (allPos && k >= 2 && k <= 4) {
+      if (adds && allPos && k >= 2 && k <= 4) {
         out.push(mk("pie", 0.88, t(`With ${k} items, a pie chart shows the shares at a glance`, `항목이 ${k}개라 파이 차트로 비중이 바로 보여요`), rows, { label: cat.name, value: v0.name }));
         out.push(mk("donut", 0.86, t("A donut chart adds the total in the center", "도넛 차트로 가운데에 합계를 함께 보여 줘요"), rows, { label: cat.name, value: v0.name }));
         if (k <= 3) out.push(mk("waffle", 0.75, t("A waffle chart shows it in 100 cells, like a head count", "와플 차트로 100칸 중 몇 칸인지 사람 수처럼 보여 줘요"), rows, { label: cat.name, value: v0.name }));
       }
-      if (allPos && k >= 5 && k <= 7) out.push(mk("donut", 0.7, t("A few more items, but a donut chart can still show the shares", "항목이 조금 많지만 도넛 차트로 비중을 볼 수 있어요"), rows, { label: cat.name, value: v0.name }));
-      if (k > 12 && cat.unique) out.push(rankedBars(rows, cat.name, v0.name, t));
+      if (adds && allPos && k >= 5 && k <= 7) out.push(mk("donut", 0.7, t("A few more items, but a donut chart can still show the shares", "항목이 조금 많지만 도넛 차트로 비중을 볼 수 있어요"), rows, { label: cat.name, value: v0.name }));
+      if (k > 12 && cat.unique) out.push(rankedBars(rows, cat.name, v0.name, adds, t));
       else out.push(mk("bar", k <= 12 ? 0.85 : 0.7, t("A bar chart compares sizes across categories most accurately", "막대 차트로 범주끼리 크기를 가장 정확하게 비교해요"), rows, { x: cat.name, y: v0.name }, k > 8 ? { orientation: "horizontal", sort: true } : undefined));
       if (k >= 6 && k <= 20) out.push(mk("lollipop", 0.82, t("Many items, so a lollipop chart stays light", "항목이 많아도 롤리팝 차트는 가볍게 보여요"), rows, { label: cat.name, value: v0.name }));
-      if (allPos && k >= 6 && top20 >= 0.5) out.push(mk("pareto", 0.86, t(`The top 20% make up ${Math.round(top20 * 100)}%, so a Pareto chart shows the concentration`, `상위 20%가 ${Math.round(top20 * 100)}%를 차지해서 파레토 차트로 집중도를 보여 줘요`), rows, { label: cat.name, value: v0.name }));
-      if (allPos && k >= 6 && k <= 40) out.push(mk("treemap", 0.66, t("A treemap shows the shares as area", "트리맵으로 비중을 넓이로 보여 줘요"), rows, { label: cat.name, value: v0.name }));
+      if (adds && allPos && k >= 6 && top20 >= 0.5) out.push(mk("pareto", 0.86, t(`The top 20% make up ${Math.round(top20 * 100)}%, so a Pareto chart shows the concentration`, `상위 20%가 ${Math.round(top20 * 100)}%를 차지해서 파레토 차트로 집중도를 보여 줘요`), rows, { label: cat.name, value: v0.name }));
+      if (adds && allPos && k >= 6 && k <= 40) out.push(mk("treemap", 0.66, t("A treemap shows the shares as area", "트리맵으로 비중을 넓이로 보여 줘요"), rows, { label: cat.name, value: v0.name }));
       if (allPos && vals.every((v) => v <= 100) && k <= 6) out.push(mk("radialBar", 0.66, t("Values from 0 to 100 read as progress rings", "0~100 사이 값이라 달성률 고리로 보여 줘요"), rows, { label: cat.name, value: v0.name }));
     }
   }

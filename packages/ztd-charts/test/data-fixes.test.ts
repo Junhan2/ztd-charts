@@ -376,6 +376,26 @@ describe("suggest: column roles", () => {
     expect(rows().at(-1)).toEqual({ item: "Other (60)", v: 60 });
     expect(rows("ko").at(-1)).toEqual({ item: "기타 60개", v: 60 });
   });
+  it("values that do not add up get no Other row, pie, Pareto or treemap", () => {
+    const tail = (i: number) => (i < 7 ? 30 - i * 2 : 0.5 + (i % 5) * 0.014);
+    const table = (n: number, name: string, f: (i: number) => unknown) => Array.from({ length: n }, (_, i) => ({ page: `Page ${i + 1}`, [name]: f(i) }));
+    const SUMMED = ["pie", "donut", "waffle", "pareto", "treemap"];
+    const cases: [string, (i: number) => unknown][] = [["conversion_rate", tail], ["avgPrice", tail], ["전환율", tail], ["CTR (%)", tail], ["signups", (i) => `${tail(i).toFixed(2)}%`], ["signups", (i) => tail(i) / 100]];
+    for (const [name, f] of cases) {
+      const top = suggestCharts(table(61, name, f)).suggestions;
+      expect(top[0], name).toMatchObject({ type: "bar", spec: { card: { subtitle: "The 8 largest of 61" } } });
+      expect(top[0].spec.data, name).toHaveLength(8);
+      expect(JSON.stringify(top[0].spec.data), name).not.toContain("Other");
+      for (const n of [3, 5, 15, 61]) for (const s of suggestCharts(table(n, name, f)).suggestions) expect(SUMMED, `${name} ${n}`).not.toContain(s.type);
+    }
+    // Amounts, words that only contain "rate", and percentages of one whole still add up
+    for (const name of ["sales", "corporate", "market_share"]) {
+      const s = suggestCharts(table(61, name, tail)).suggestions;
+      expect((s[0].spec.data as Record<string, unknown>[]).at(-1), name).toMatchObject({ page: "Other (54)" });
+      expect(s.map((x) => x.type), name).toContain("pareto");
+    }
+    expect(suggestCharts(table(3, "percent", (i) => [60, 30, 10][i])).suggestions[0].type).toBe("pie");
+  });
   it("a named table sorted by one of its numbers is not read as time, but a step column without names still is", () => {
     const runs = Array.from({ length: 24 }, (_, i) => ({ income: 1200 + i * 310 + ((i * 37) % 11) * 20, life: 58 + i * 0.9 }));
     const named = suggestCharts(runs.map((r, i) => ({ country: `Country ${String.fromCharCode(65 + i)}`, ...r }))).suggestions.map((s) => s.type);
