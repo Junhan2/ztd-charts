@@ -12,6 +12,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Bullet chart",
@@ -51,6 +52,7 @@ interface BulletRow<T> {
 
 /** Bullet chart: actual results against a target and ranges (poor, ok, good) */
 export function BulletChart<T = Row>(props: BulletChartProps<T>) {
+  props = readProps("bullet", props);
   const rowH = 40;
   // With a shared axis (independent={false}), reserve space for tick labels at the bottom
   const axisH = props.independent === false ? 16 : 0;

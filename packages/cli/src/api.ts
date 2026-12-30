@@ -5,7 +5,7 @@ import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { fileURLToPath } from "node:url";
 import { CHARTS, commonOptionsIn, downloadFields, FACET_TYPES, findGroup, findLevel, getChartDef, localizeDef, schemaForIn, specLocale, specSchemaIn, specTemplate, suggestCharts, validateSpec, variantsIn, type ChartDef, type ChartSpec, type JSONSchema, type Suggestion, type ValidationResult, TYPE_ALIASES } from "ztd-charts/spec";
 import { inlineRows, issueText, normalizeData, parseCSV } from "ztd-charts/spec";
-import { langOf, mapExportName, renderSpecToHTML, renderSpecToSVG, resolveDef, resolveSpecData, specMapName } from "ztd-charts/server";
+import { langOf, mapExportName, plural, renderSpecToHTML, renderSpecToSVG, resolveDef, resolveSpecData, specMapName } from "ztd-charts/server";
 import { CLI_TEXT, type CliText } from "./messages";
 
 const require = createRequire(import.meta.url);
@@ -130,12 +130,32 @@ function facetElement(component: string, type: string, facet: NonNullable<ChartS
   return `<ChartFacets ${head.join(" ")} chartProps={{ ${fields.join(", ")} }} />`;
 }
 
-/** A spec as React code (using the component directly). With locale "ko", the comments are in Korean */
-export function reactSnippet(spec: ChartSpec, opts: { dataVar?: string; inlineData?: boolean; locale?: string } = {}): string {
+export interface SnippetOptions {
+  /** Name of the data variable. Default "data" */
+  dataVar?: string;
+  /** false leaves the rows out: the code then names the data variable without declaring it, and a comment says what goes there. Default true */
+  inlineData?: boolean;
+  /** Language of the comments. "ko" writes them in Korean */
+  locale?: string;
+}
+
+/**
+ * The data line of a snippet: every row, one per line, or none of them and a comment that says how many belong there.
+ * Never some of the rows: code with 8 of 12 rows draws a chart that looks finished and is wrong
+ */
+function dataLine(spec: ChartSpec, opts: SnippetOptions): string {
   const ko = langOf(opts.locale) === "ko";
+  const name = opts.dataVar ?? "data";
+  const rows = Array.isArray(spec.data) ? spec.data : null;
+  if (rows && opts.inlineData !== false) return `const ${name} = [${rows.length ? `\n  ${rows.map((r) => JSON.stringify(r)).join(",\n  ")},\n` : ""}];\n\n`;
+  if (rows) return `// ${name}: ${ko ? `전체 ${rows.length}행을 담은 객체 배열` : `an array of objects with all ${plural(rows.length, "row")}`}\n`;
+  return `// ${name}: ${ko ? "객체 배열 (REST, CSV, DB 행 등)" : "an array of objects (REST, CSV, database rows and so on)"}\n`;
+}
+
+/** A spec as React code (using the component directly). With locale "ko", the comments are in Korean */
+export function reactSnippet(spec: ChartSpec, opts: SnippetOptions = {}): string {
   const def = resolveType(spec.type);
   if (!def) return "";
-  const rows = Array.isArray(spec.data) ? spec.data : null;
   const dataVar = opts.dataVar ?? "data";
   const props: string[] = [`data={${dataVar}}`];
   for (const c of def.encoding) {
@@ -159,8 +179,6 @@ export function reactSnippet(spec: ChartSpec, opts: { dataVar?: string; inlineDa
   const chartEl = facet ? facetElement(def.component, def.type, facet, props) : `<${def.component} ${props.join(" ")} />`;
   const card = spec.card;
   const imports = [card && "ChartCard", card?.download && "DownloadButtons", facet && "ChartFacets", def.component, template && "templateTooltip"].filter(Boolean).join(", ");
-  const more = rows && rows.length > 12 ? (ko ? ` // 외 ${rows.length - 12}행` : ` // and ${rows.length - 12} more rows`) : "";
-  const dataLine = rows && opts.inlineData !== false ? `const ${dataVar} = ${JSON.stringify(rows.slice(0, 12), null, 2)}${more};\n\n` : `// ${dataVar}: ${ko ? "객체 배열 (REST, CSV, DB 행 등)" : "an array of objects (REST, CSV, database rows and so on)"}\n`;
   let body = chartEl;
   if (card) {
     const cp: string[] = [];
@@ -176,16 +194,20 @@ export function reactSnippet(spec: ChartSpec, opts: { dataVar?: string; inlineDa
     body = `<ChartCard ${cp.join(" ")}>\n      ${chartEl}\n    </ChartCard>`;
   }
   const geoLine = geo ? `import { ${mapExportName(geo)} } from "ztd-charts/geo/${geo}";\n` : "";
-  return `import { ${imports} } from "ztd-charts";\n${geoLine}\n${dataLine}export function ${def.component}Example() {\n  return (\n    ${body}\n  );\n}\n`;
+  return `import { ${imports} } from "ztd-charts";\n${geoLine}\n${dataLine(spec, opts)}export function ${def.component}Example() {\n  return (\n    ${body}\n  );\n}\n`;
 }
 
 /** React code that uses the spec as is. The ChartSpec annotation keeps values such as card.legend: "auto" from widening to string, so it compiles in TS as is */
-export function specSnippet(spec: ChartSpec): string {
+export function specSnippet(spec: ChartSpec, opts: Omit<SnippetOptions, "dataVar"> = {}): string {
   // A map chart registers the map it draws once (options.map's "world" and "auto" look up registered maps)
   const geo = specMapName(spec);
   const name = geo && mapExportName(geo);
   const head = geo ? `import { Chart, registerMap, type ChartSpec } from "ztd-charts";\nimport { ${name} } from "ztd-charts/geo/${geo}";\n\nregisterMap(${name});\n` : `import { Chart, type ChartSpec } from "ztd-charts";\n`;
-  return `${head}\nconst spec: ChartSpec = ${JSON.stringify({ ...spec, data: Array.isArray(spec.data) ? spec.data.slice(0, 8) : spec.data }, null, 2)};\n\nexport function SpecChart() {\n  return <Chart spec={spec} />;\n}\n`;
+  const { data, ...rest } = spec;
+  // Rows go in their own variable above the spec. Data the chart loads itself ({ url }, { csv }) stays inside it
+  const rows = Array.isArray(data);
+  const body = rows ? `{\n  data,${JSON.stringify(rest, null, 2).slice(1)}` : JSON.stringify(spec, null, 2);
+  return `${head}\n${rows ? dataLine(spec, opts) : ""}const spec: ChartSpec = ${body};\n\nexport function SpecChart() {\n  return <Chart spec={spec} />;\n}\n`;
 }
 
 /** Font files to use for PNGs that contain Korean text */

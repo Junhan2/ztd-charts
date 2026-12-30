@@ -11,6 +11,7 @@ import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData 
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Radar chart",
@@ -46,6 +47,7 @@ interface Poly {
 
 /** Radar chart: compares several metrics at once */
 export function RadarChart<T = Row>(props: RadarChartProps<T>) {
+  props = readProps("radar", props);
   const c = useChart(props, { height: (w) => Math.max(220, Math.min(300, w * 0.66)), duration: 900, stagger: 160 });
   const { p, width: W, height: H } = c;
   const model = useMemo(() => prepSeries(props.data, props.axis ?? "axis", props.value as never, props.series, { xType: "band", locale: c.locale }), [props.data, props.axis, props.value, props.series, c.locale]);

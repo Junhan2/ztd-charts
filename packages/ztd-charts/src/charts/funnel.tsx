@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import { useChartLocale } from "../theme/context";
 
 const en = {
@@ -68,6 +69,7 @@ interface Stage<T> {
 
 /** Funnel chart: shows drop-off by stage. The default highlight is the stage with the lowest conversion rate */
 export function FunnelChart<T = Row>(props: FunnelChartProps<T>) {
+  props = readProps("funnel", props);
   const showRates = props.showRates !== false;
   const base = props.rateBase ?? "previous";
   const locale = useChartLocale(props.locale);

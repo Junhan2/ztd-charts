@@ -16,6 +16,7 @@ import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import { boxStats, dotUnit, kde, type BoxStats } from "../layout/stats";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   box: "Box plot",
@@ -90,6 +91,7 @@ const PITCH = 5;
 
 /** Box plot, violin and raincloud: distribution summary per group (quartiles, median, outliers) */
 export function BoxPlot<T = Row>(props: BoxPlotProps<T>) {
+  props = readProps("box", props);
   const c = useChart(props, { height: (w) => Math.max(200, Math.min(300, w * 0.55)), duration: 850, stagger: 90 });
   const { p, width: W, height: H } = c;
   const variant = props.variant ?? "box";

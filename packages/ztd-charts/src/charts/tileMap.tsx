@@ -11,6 +11,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { numGetter, strGetter } from "../data/accessor";
 import { gridName, resolveGrid, tileMatcher, tileNeighbor, type TileDef } from "../layout/tileGrid";
 import { HANGUL } from "../layout/regions";
@@ -103,6 +104,7 @@ function fitName(label: string, w: number): { lines: string[]; size: number; cut
  * With no boundary data or projection, small regions (Seoul, Sejong) read at the same size as large provinces
  */
 export function TileMap<T = Row>(props: TileMapProps<T>) {
+  props = readProps("tileMap", props);
   // "auto" (default) is the built-in grid that matches the most region values (Korean province data still gets kr-sido, the old default)
   const grid = useMemo(() => {
     const gr = strGetter(props.region, "region");

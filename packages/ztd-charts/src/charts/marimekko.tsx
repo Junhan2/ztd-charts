@@ -13,6 +13,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Marimekko chart",
@@ -54,6 +55,7 @@ interface Seg<T> {
 
 /** Marimekko chart: two shares at once, as width (column share) and height (share within the column) */
 export function MarimekkoChart<T = Row>(props: MarimekkoChartProps<T>) {
+  props = readProps("marimekko", props);
   const c = useChart(props, { height: (w) => Math.max(200, Math.min(270, w * 0.58)), duration: 700, stagger: 120 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];

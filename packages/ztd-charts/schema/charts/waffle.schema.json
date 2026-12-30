@@ -147,7 +147,7 @@
           "type": "boolean"
         },
         "duration": {
-          "description": "Animation length (ms)",
+          "description": "Length of each item's motion (ms). Without duration and stagger, the whole entrance is over within 1 second",
           "type": "number",
           "minimum": 0
         },
@@ -171,8 +171,8 @@
           "default": "auto"
         },
         "animateOnView": {
-          "description": "Play when the chart scrolls into view",
-          "default": true,
+          "description": "Wait until the chart scrolls into view to play its entrance. It is blank until then, also in a picture of the whole page",
+          "default": false,
           "type": "boolean"
         },
         "showLabels": {

@@ -149,7 +149,7 @@ export function prepSeries<T>(data: readonly T[], x: Accessor<T, unknown> | unde
     if (k < 0) continue;
     const d = data[i];
     if (yKeys) {
-      for (let s = 0; s < yKeys.length; s++) add(s, k, toNumber((d as Record<string, unknown>)[yKeys[s]]), d);
+      for (let s = 0; s < yKeys.length; s++) add(s, k, toNumber((d as Record<string, unknown> | null)?.[yKeys[s]]), d);
     } else {
       const s = getS ? sIndex.get(String(getS(d, i) ?? "")) ?? 0 : 0;
       add(s, k, toNumber(getY!(d, i)), d);

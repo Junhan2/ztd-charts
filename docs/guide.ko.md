@@ -101,10 +101,12 @@ import { ThemeProvider, minimalLightTheme, minimalDarkTheme } from "ztd-charts";
 
 ## 애니메이션과 인터랙션
 
-- 차트의 4분의 1이나 96px 중 작은 쪽이 화면에 들어오면 등장해요(`animateOnView`). 키 큰 차트도 위쪽 띠만 보이면 시작해요. 모든 차트가 requestAnimationFrame 루프 하나를 같이 써요.
+- 화면에 보이는 차트는 나타나자마자 등장하고, `duration`이나 `stagger`를 정하지 않으면 등장 전체가 1초 안에 끝나요. 화면 밖에 있는 차트는 처음부터 다 그려 둬서, 페이지 전체를 그림으로 저장해도 빈 차트가 없어요. 모든 차트가 requestAnimationFrame 루프 하나를 같이 써요.
+- 스크롤에 맞춰 하나씩 나타나야 하는 페이지에는 `animateOnView`를 켜세요. 차트의 4분의 1이나 96px 중 작은 쪽이 화면에 들어오면 등장하고, 그 전에는 비어 있어요.
 - `easing`: `"spring"`(기본, 임계 감쇠라 넘치지 않아요), `"easeOut"`, `"easeInOut"`, `"linear"`.
 - `replayKey`가 바뀌거나 카드의 다시 재생 버튼을 누르면 처음부터. 데이터가 바뀌면 새 항목은 들어오고, 빠진 항목은 접히며 사라지고, 남은 항목은 이어서 움직여요.
 - OS의 동작 줄이기를 따라요. `reducedMotion={true}`면 항상 끄고, `false`면 항상 켜요.
+- 인쇄하거나 PDF로 저장하면 아직 등장하지 않은 화면 아래 차트까지 모두 끝 상태로 그려요. 인쇄가 끝난 뒤 다시 재생하지 않아요. 한 쪽에 들어가는 카드는 쪽 사이에서 나누지 않아요.
 - 호버하면 툴팁과 함께 나머지가 옅어져요. 터치는 톡 누르면 값을 보여 주고 바깥을 누를 때까지 유지해요.
 - 구간 고르기(`brush`): 라인, 영역, 캔들스틱에서 마우스로 끌면 그 구간의 등락과 최고, 최저를 짚어요. `brush="zoom"`이면 그 구간으로 확대하고 오른쪽 위 "전체 보기"(또는 Escape)로 돌아와요. 키보드는 Shift+화살표로 넓히고 Enter로 정해요. 고른 구간은 `onBrush({ from, to, fromLabel, toLabel })`로 받아요.
 

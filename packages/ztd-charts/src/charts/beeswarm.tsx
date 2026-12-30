@@ -16,6 +16,7 @@ import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import { beeswarm } from "../layout/stats";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Beeswarm",
@@ -68,6 +69,7 @@ interface Bee<T> {
 
 /** Beeswarm: a distribution with every single point laid out without overlap */
 export function BeeswarmChart<T = Row>(props: BeeswarmChartProps<T>) {
+  props = readProps("beeswarm", props);
   // Drop groups with no values (their median would be NaN and leave NaN in the SVG)
   const groups0 = useMemo(() => {
     if (!props.group) return [""];

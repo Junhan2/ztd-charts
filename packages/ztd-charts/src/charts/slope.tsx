@@ -10,6 +10,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Slope chart",
@@ -47,7 +48,8 @@ interface SlopeItem<T> {
 
 /** Slope chart: change in rank and size between two time points */
 export function SlopeChart<T = Row>(props: SlopeChartProps<T>) {
-  const c = useChart(props, { height: (w) => Math.max(200, Math.min(300, w * 0.6)), duration: 900, stagger: 90, notFields: ["start", "end"] });
+  props = readProps("slope", props);
+  const c = useChart(props, { height: (w) => Math.max(200, Math.min(300, w * 0.6)), duration: 900, stagger: 90 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];
 

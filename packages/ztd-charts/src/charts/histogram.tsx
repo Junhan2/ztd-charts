@@ -14,6 +14,7 @@ import { numGetter, strGetter } from "../data/accessor";
 import { markPercentile, percentile } from "../data/percentile";
 import { binCounts, binEdges, binIndex, decadeGrid, dotUnit, HISTOGRAM_MAX_GROUPS, isPreBinned, kde } from "../layout/stats";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Histogram",
@@ -345,6 +346,7 @@ function logTicks(lo: number, hi: number, pxPerDecade: number): number[] {
 
 /** Histogram: where raw samples cluster, the tails, percentile lines, and samples past a threshold */
 export function HistogramChart<T = Row>(props: HistogramChartProps<T>) {
+  props = readProps("histogram", props);
   const c = useChart(props, { height: (w) => Math.max(230, Math.min(310, w * 0.55)), duration: 800 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];

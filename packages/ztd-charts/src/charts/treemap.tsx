@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { buildTree, leaves, sortTree, squarify, type Rect, type TreeNode } from "../layout/hierarchy";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Treemap",
@@ -60,6 +61,7 @@ const NBSP = String.fromCharCode(160);
 
 /** Treemap: shares of a hierarchy shown as areas */
 export function Treemap<T = Row>(props: TreemapProps<T>) {
+  props = readProps("treemap", props);
   const c = useChart(props, { height: (w) => Math.max(180, Math.min(280, w * 0.58)), duration: 700, stagger: 45 });
   const { p, width: W, height: H } = c;
 

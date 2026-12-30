@@ -1,6 +1,21 @@
-import { defineConfig } from "tsup";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename } from "node:path";
+import { defineConfig, type Plugin } from "tsup";
 
 const external = ["react", "react-dom", "react-dom/server", "react/jsx-runtime"];
+/**
+ * "use client" goes on the React entry files only (index.js, index.cjs), so ztd-charts/spec and the chunks it shares with index stay callable from React Server Components.
+ * It is added once tsup has written the files: an esbuild banner reaches every file, chunks included, and in CJS tsup's conversion puts "use strict" and helper functions ahead of anything a renderChunk plugin adds
+ */
+const useClientOnIndex: Plugin = {
+  name: "use-client-on-index",
+  async buildEnd({ writtenFiles }) {
+    for (const f of writtenFiles) {
+      if (!/^index\.c?js$/.test(basename(f.name))) continue;
+      await writeFile(f.name, `"use client";\n${await readFile(f.name, "utf8")}`);
+    }
+  },
+};
 // Keeps Hangul as is instead of \uXXXX escapes (6 bytes -> 3 bytes per character)
 const esbuildOptions = (o: { charset?: string }) => {
   o.charset = "utf8";
@@ -19,7 +34,7 @@ export default defineConfig([
     target: "es2020",
     external,
     esbuildOptions,
-    banner: { js: '"use client";' },
+    plugins: [useClientOnIndex],
   },
   {
     // Map boundaries get their own entry points (ztd-charts/geo/world and so on). Code that draws no map ships no boundary data.

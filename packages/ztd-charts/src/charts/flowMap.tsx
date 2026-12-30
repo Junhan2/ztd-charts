@@ -9,6 +9,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { hasField, numGetter, strGetter } from "../data/accessor";
 import { BaseMap } from "../geo/BaseMap";
 import { MapLabel } from "../geo/MapLabel";
@@ -258,6 +259,7 @@ const sphereOutline = (sub: SubProjection, fr: GeoFrame, area: XY) => `M${sphere
  * The row shape (source, target, value) is the same as sankey, chord and network, so the same data can be switched between them
  */
 export function FlowMap<T = Row>(props: FlowMapProps<T>) {
+  props = readProps("flowMap", props);
   // Rows to flows: trim spaces around names. The same pair in the same direction is summed (same rule as network and chord). Empty names, self-loops, and values at or below 0 or not numbers are dropped
   const pairs = useMemo(() => {
     const has = (k: string) => props.data.some((d) => d !== null && typeof d === "object" && hasField(d as object, k));

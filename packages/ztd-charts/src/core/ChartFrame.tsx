@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useMemo, useRef, type CSSProperties, type
 import { overrideVars } from "../theme/context";
 import { CardTitleContext } from "./cardTitle";
 import type { ChartTheme } from "../theme/tokens";
-import { ensureBaseStyles } from "./css";
+import { ensureBaseStyles, SKELETON } from "./css";
 import { surfaceKey, surfaceOf } from "./surface";
 import { useIsoLayoutEffect } from "./env";
 import type { ChartMessages } from "./i18n";
@@ -236,6 +236,7 @@ export function ChartFrame<T>(props: ChartFrameProps<T>) {
       aria-roledescription={c.t.chart}
       aria-label={label}
       aria-describedby={descId}
+      aria-busy={c.loading || undefined}
       tabIndex={nav ? 0 : undefined}
       onKeyDown={nav ? onKey : undefined}
       onBlur={(e) => {
@@ -266,7 +267,7 @@ export function ChartFrame<T>(props: ChartFrameProps<T>) {
         style={{ fontFamily: "inherit", touchAction: "pan-y", position: props.underlay ? "relative" : undefined }}
       >
         <title id={titleId}>{label}</title>
-        <desc id={descId}>{count || c.description !== undefined ? props.description : props.emptyText ?? c.t.empty}</desc>
+        <desc id={descId}>{c.loading ? c.t.loading : count || c.description !== undefined ? props.description : props.emptyText ?? c.t.empty}</desc>
         {/* The surface shares the defs slot, so the children after it keep their positions (and useId values) */}
         {surface && DrawSurface && !c.pending ? (
           <>
@@ -277,7 +278,13 @@ export function ChartFrame<T>(props: ChartFrameProps<T>) {
           <defs>{props.defs}</defs>
         ) : null}
         {/* With no items, the empty-state text takes the drawing's place: no axis made up for missing data (0 to 1), no blank card */}
-        {c.pending ? null : count || props.ownEmpty ? (
+        {c.pending ? null : c.loading ? (
+          SKELETON.map((k, i) => {
+            const w = (c.width - 8) / SKELETON.length;
+            const h = (c.height - 24) * k;
+            return <rect key={i} className="ztd-skeleton" x={4 + i * w} y={c.height - 12 - h} width={Math.max(0, w - 8)} height={Math.max(0, h)} rx={c.p.theme.radiusMark} fill={c.p.paint("lift")} style={{ animationDelay: `${i * 90}ms` }} />;
+          })
+        ) : count || props.ownEmpty ? (
           props.children
         ) : (
           <Txt x={c.width / 2} y={c.height / 2} anchor="middle" size={12} fill={c.p.paint("muted")}>

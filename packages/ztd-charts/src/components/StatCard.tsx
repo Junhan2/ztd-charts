@@ -4,6 +4,7 @@ import { changeRatio, signedPercent } from "../core/brush";
 import { makeFormatter, withUnit, type FormatSpec } from "../core/format";
 import { useReducedMotion } from "../core/hooks";
 import { langOf } from "../core/i18n";
+import { rowsOf } from "../core/readProps";
 import { prepSeries } from "../core/series";
 import type { Accessor, BaseChartProps, ChartEvent, Row } from "../core/types";
 import { useChartLocale, useChartTheme } from "../theme/context";
@@ -54,7 +55,7 @@ export function StatCard<T = Row>(props: StatCardProps<T>) {
   const [at, setAt] = useState<ChartEvent<T> | null>(null);
 
   // Only points with a value (same x order as the sparkline). Built only when the data changes, so hover rerenders do not filter again
-  const fin = useMemo(() => (prepSeries(props.data, props.x, props.y, undefined, { locale }).values[0] ?? []).filter(Number.isFinite), [props.data, props.x, props.y, locale]);
+  const fin = useMemo(() => (prepSeries(rowsOf(props.data), props.x, props.y, undefined, { locale }).values[0] ?? []).filter(Number.isFinite), [props.data, props.x, props.y, locale]);
   const last = fin[fin.length - 1];
   const ratio = changeRatio(fin[0], last);
   const good = ratio !== null && (props.better === "down" ? ratio < 0 : ratio > 0);

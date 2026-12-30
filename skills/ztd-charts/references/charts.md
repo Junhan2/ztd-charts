@@ -626,11 +626,11 @@
 - `unit` (string): Unit appended to values. For example "%" or "ms"
 - `locale` (string, default "en-US"): Locale for numbers, dates and the text a chart writes itself (tooltips, screen reader sentences). "ko" or "ko-*" switches to Korean. Falls back to the ThemeProvider locale
 - `animate` (boolean, default true): Entry and update animation
-- `duration` (number): Animation length (ms)
+- `duration` (number): Length of each item's motion (ms). Without duration and stagger, the whole entrance is over within 1 second
 - `easing` (spring | easeOut | easeInOut | linear, default "spring"): Motion curve
 - `stagger` (number): Delay between items as they enter (ms)
 - `reducedMotion` (any, default "auto"): "auto" follows the OS setting. true always turns motion off
-- `animateOnView` (boolean, default true): Play when the chart scrolls into view
+- `animateOnView` (boolean, default false): Wait until the chart scrolls into view to play its entrance. It is blank until then, also in a picture of the whole page
 - `showLabels` (boolean, default true): Labels drawn on the chart (values and names)
 - `tooltip` (tooltip, default true): Show tooltips. { template: "{label} · {value} · owner {owner}" } writes them: {label}, {value}, {series} or any other column of the row. \n starts a new line, and a line with an empty value is left out
 - `syncId` (string): Charts with the same syncId show the hovered x together (line, area, bar, candlestick, skyline). <ChartGrid sync> sets one for every chart inside it

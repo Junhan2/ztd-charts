@@ -13,6 +13,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import type { UseMotionOptions } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { baseColumn, cohortAverages, readCohort, type CohortValueType } from "../layout/cohort";
 
 const en = {
@@ -121,6 +122,7 @@ function peopleOf(s: { count: number; size: number }, msg: typeof en, fmt: (v: n
 
 /** Cohort chart (retention table): one row per cohort, one column per period since it started, each cell colored by the share still active */
 export function CohortChart<T = Row>(props: CohortChartProps<T>) {
+  props = readProps("cohort", props);
   // Reading, the base column and the color range depend only on the data
   const { model, base, scaled, lo, hi, avgs } = useMemo(() => {
     const model = readCohort(props.data, { cohort: props.cohort, period: props.period, value: props.value, size: props.size }, props.valueType);

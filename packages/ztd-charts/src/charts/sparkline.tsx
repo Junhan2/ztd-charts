@@ -13,6 +13,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { lttb } from "../data/parse";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Sparkline",
@@ -38,6 +39,7 @@ export interface SparklineProps<T = Row> extends BaseChartProps<T>, DayFirstProp
 
 /** Sparkline: a small trend line to place next to a table or KPI */
 export function Sparkline<T = Row>(props: SparklineProps<T>) {
+  props = readProps("sparkline", props);
   const c = useChart(props, { height: 48, duration: 900 });
   const { p, width: W, height: H } = c;
   const gid = useId().replace(/:/g, "");

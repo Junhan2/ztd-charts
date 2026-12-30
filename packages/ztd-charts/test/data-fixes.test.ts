@@ -357,14 +357,40 @@ describe("suggest: column roles", () => {
     const svg = renderSpecToSVG(bar.spec, { width: 560 });
     for (const total of ["1,296", "1,176", "982"]) expect(svg).toContain(total);
   });
-  it('many items give the 7 largest as horizontal bars plus "Other", or only the 8 largest when the rest is large', () => {
+  it("up to 60 items, horizontal bars draw every one, largest first", () => {
+    const cities = Array.from({ length: 20 }, (_, i) => ({ city: `City ${i + 1}`, stores: 900 - ((i * 37) % 20) * 40 }));
+    const bar = suggestCharts(cities).suggestions[0];
+    expect(bar).toMatchObject({ type: "bar", spec: { data: cities, options: { orientation: "horizontal", sort: true } } });
+    expect(bar.spec.card?.subtitle).toBeUndefined();
+    const svg = renderSpecToSVG(bar.spec, { width: 560 });
+    for (const c of cities) expect(svg).toContain(`>${c.city}</text>`);
+  });
+  it('more than 60 items give the 7 largest plus "Other", or the 8 largest and a card that says so', () => {
     const many = suggestCharts(rowsOf("04-long-labels-300.csv")).suggestions[0];
-    expect(many).toMatchObject({ type: "bar", spec: { options: { orientation: "horizontal" } } });
+    expect(many).toMatchObject({ type: "bar", spec: { options: { orientation: "horizontal" }, card: { subtitle: "The 8 largest of 300" } } });
     expect(many.spec.data).toHaveLength(8);
-    const tail = [100, 90, 80, 70, 60, 50, 40, ...Array<number>(13).fill(1)].map((v, i) => ({ item: `item ${i + 1}`, v }));
+    expect(renderSpecToSVG(many.spec, { width: 560 })).toContain("The 8 largest of 300");
+    expect(suggestCharts(rowsOf("04-long-labels-300.csv"), { lang: "ko" }).suggestions[0].spec.card?.subtitle).toBe("300개 중 큰 8개");
+    const tail = [100, 90, 80, 70, 60, 50, 40, ...Array<number>(60).fill(1)].map((v, i) => ({ item: `item ${i + 1}`, v }));
     const rows = (lang?: "ko") => suggestCharts(tail, lang ? { lang } : {}).suggestions[0].spec.data as Record<string, unknown>[];
-    expect(rows().at(-1)).toEqual({ item: "Other (13)", v: 13 });
-    expect(rows("ko").at(-1)).toEqual({ item: "기타 13개", v: 13 });
+    expect(rows().at(-1)).toEqual({ item: "Other (60)", v: 60 });
+    expect(rows("ko").at(-1)).toEqual({ item: "기타 60개", v: 60 });
+  });
+  it("a named table sorted by one of its numbers is not read as time, but a step column without names still is", () => {
+    const runs = Array.from({ length: 24 }, (_, i) => ({ income: 1200 + i * 310 + ((i * 37) % 11) * 20, life: 58 + i * 0.9 }));
+    const named = suggestCharts(runs.map((r, i) => ({ country: `Country ${String.fromCharCode(65 + i)}`, ...r }))).suggestions.map((s) => s.type);
+    expect(named.slice(0, 2).sort()).toEqual(["bar", "scatter"]);
+    expect(named).not.toContain("line");
+    expect(suggestCharts(runs.map(({ life }, i) => ({ step: (i + 1) * 100, loss: 90 - life }))).suggestions[0].type).toBe("line");
+  });
+  it("a source column without a target column is an ordinary category", () => {
+    const visits = [["Search", 5200], ["Direct", 3100], ["Social", 1400], ["Email", 900], ["Ads", 700]].map(([source, visits]) => ({ source, visits }));
+    expect(suggestCharts(visits).suggestions[0]).toMatchObject({ type: "bar", spec: { encoding: { x: "source", y: "visits" } } });
+    expect(suggestCharts(visits.map((r) => ({ ...r, target: "Site" }))).suggestions[0].type).toBe("sankey");
+  });
+  it("a suggested spec keeps every row of a long table", () => {
+    const hours = Array.from({ length: 8760 }, (_, i) => ({ time: new Date(Date.UTC(2026, 0, 1, i)).toISOString(), load: 50 + (i % 24) }));
+    for (const s of suggestCharts(hours).suggestions) expect(s.spec.data, s.type).toHaveLength(8760);
   });
   it("shrinking regional sales are not a funnel, and negative pieces without a start and end do not suggest a waterfall first", () => {
     expect(suggestCharts(rowsOf("10-korean-krw.csv")).suggestions.map((s) => s.type)).not.toContain("funnel");

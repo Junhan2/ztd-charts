@@ -21,6 +21,24 @@ const call = async (name: string, args: Record<string, unknown>) => {
   return { isError: !!r.isError, content: r.content as Content[] };
 };
 
+describe("MCP: the React code never carries only some of the rows", () => {
+  const cities = (n: number) => Array.from({ length: n }, (_, i) => ({ city: `City ${i + 1}`, stores: i * 10 }));
+  const code = async (n: number) => {
+    const r = await call("render_chart", { spec: { type: "bar", data: cities(n), encoding: { x: "city", y: "stores" } }, format: "svg" });
+    return r.content.find((c) => c.text?.startsWith("// React (components)"))!.text!;
+  };
+  it("up to 100 rows, all of them are written once", async () => {
+    const text = await code(40);
+    for (const c of cities(40)) expect(text.split(JSON.stringify(c)).length - 1, c.city).toBe(1);
+    expect(text).toContain("const spec: ChartSpec = {\n  data,");
+  });
+  it("beyond 100 rows, none are written and the code says how many go there", async () => {
+    const text = await code(101);
+    expect(text).not.toContain("City");
+    expect(text.split("// data: an array of objects with all 101 rows").length - 1).toBe(2);
+  });
+});
+
 describe("MCP: large SVG and PNG emoji", () => {
   it("an SVG over 1 MB is not returned as text but replaced by a PNG and a one-line note", async () => {
     const data = Array.from({ length: 12000 }, (_, i) => ({ x: (i * 7919) % 1000, y: (i * 104729) % 997 }));

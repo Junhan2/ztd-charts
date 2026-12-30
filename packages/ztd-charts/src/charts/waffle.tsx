@@ -2,7 +2,7 @@ import { useMemo, type MouseEvent, type PointerEvent } from "react";
 import { ChartFrame, Txt } from "../core/ChartFrame";
 import { polar, sum } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
-import type { Mark } from "../core/motion";
+import { entranceRate, type Mark } from "../core/motion";
 import { categorical } from "../core/palette";
 import { labelBox, overlaps, textWidth, truncate, truncateBeside, type Box } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
@@ -11,6 +11,7 @@ import { useMotion } from "../core/useMotion";
 import { cssEntrance, useCssEntrance } from "../core/css";
 import { numGetter, strGetter } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import { allocateCells, ARC_INNER, ARC_MAX_DOTS, arcSeats, ownerOf } from "../layout/seats";
 
 const en = {
@@ -89,6 +90,7 @@ function hits(setActive: ChartCtx<unknown>["setActive"], click: (k: number) => v
 
 /** Waffle chart: shares seen as 100 cells. With shape "arc", a half circle where each dot is one unit (a parliament chart) */
 export function WaffleChart<T = Row>(props: WaffleChartProps<T>) {
+  props = readProps("waffle", props);
   return props.shape === "arc" ? <WaffleArc {...props} /> : <WaffleGrid {...props} />;
 }
 
@@ -139,6 +141,7 @@ function WaffleGrid<T = Row>(props: WaffleChartProps<T>) {
   // Cell entrance runs in CSS; only the counting-up number uses the engine (so 100 cells are not redrawn every frame)
   const numMarks = useMemo<Mark<null>[]>(() => [{ key: "__n", to: [pct], from: [0], delay: 100, data: null }], [pct]);
   const cellMs = c.motion.duration ?? 520;
+  const rate = entranceRate(cells * stagger + cellMs, c.motion.limit);
   const mn = useMotion(numMarks, { ...c.motion, duration: cellMs + cells * stagger * 0.8 });
   const shown = mn.get("__n")?.[0] ?? pct;
   const { active, via, setActive, click } = c;
@@ -164,13 +167,13 @@ function WaffleGrid<T = Row>(props: WaffleChartProps<T>) {
             opacity={k >= 0 && active !== null && active !== k ? 0.38 : undefined}
             stroke={k >= 0 && active === k && via === "keyboard" ? p.paint("ink") : undefined}
             strokeWidth={1.5}
-            style={cssEntrance(enabled, mn.waiting, "pop", idx * stagger, cellMs)}
+            style={cssEntrance(enabled, mn.waiting, "pop", idx * stagger, cellMs, rate)}
           />
         );
       }),
     // Rebuilt only when mn.waiting or the generation changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cells, owner, cols, gx, gy, cell, gap, colors, p, active, via, enabled, mn.waiting, mn.generation, stagger, cellMs],
+    [cells, owner, cols, gx, gy, cell, gap, colors, p, active, via, enabled, mn.waiting, mn.generation, stagger, cellMs, rate],
   );
 
   const events: ChartEvent<T>[] = model.rows.map((r, k) => ({
@@ -287,6 +290,7 @@ function WaffleArc<T = Row>(props: WaffleChartProps<T>) {
 
   const stagger = Math.min(c.motion.stagger ?? 7, 700 / Math.max(1, dots));
   const cellMs = c.motion.duration ?? 520;
+  const rate = entranceRate(dots * stagger + cellMs, c.motion.limit);
   const numMarks = useMemo<Mark<null>[]>(() => [{ key: "__n", to: [model.total], from: [0], delay: 100, data: null }], [model.total]);
   const mn = useMotion(numMarks, { ...c.motion, duration: cellMs + dots * stagger * 0.8 });
   const { active, via, setActive, click } = c;
@@ -296,14 +300,14 @@ function WaffleArc<T = Row>(props: WaffleChartProps<T>) {
   const dotNodes = useMemo(() => {
     const dot = (idx: number, g: number) => {
       const [x, y] = pos[idx];
-      return <circle key={idx} className="ztd-mark ztd-pop" data-k={g} cx={x} cy={y} r={g < 0 ? Math.max(0.5, dotR - ring / 2) : dotR} fill={g < 0 ? "none" : colors[g].fill} stroke={g < 0 ? p.paint("line2") : undefined} strokeWidth={g < 0 ? ring : undefined} style={cssEntrance(enabled, mn.waiting, "pop", idx * stagger, cellMs)} />;
+      return <circle key={idx} className="ztd-mark ztd-pop" data-k={g} cx={x} cy={y} r={g < 0 ? Math.max(0.5, dotR - ring / 2) : dotR} fill={g < 0 ? "none" : colors[g].fill} stroke={g < 0 ? p.paint("line2") : undefined} strokeWidth={g < 0 ? ring : undefined} style={cssEntrance(enabled, mn.waiting, "pop", idx * stagger, cellMs, rate)} />;
     };
     let at = 0;
     const groups = counts.map((n, g) => Array.from({ length: n }, () => dot(at++, g)));
     return { groups, rest: pos.slice(at).map((_, j) => dot(at + j, -1)) };
     // Rebuilt only when mn.waiting or the generation changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pos, counts, dotR, ring, colors, p, enabled, mn.waiting, mn.generation, stagger, cellMs]);
+  }, [pos, counts, dotR, ring, colors, p, enabled, mn.waiting, mn.generation, stagger, cellMs, rate]);
   const dotLayer = useMemo(
     () => (
       <g key={mn.generation} {...hits(setActive, click)}>

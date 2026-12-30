@@ -5,8 +5,10 @@ import { SR_ONLY } from "../core/ChartFrame";
 import { cssEntrance, useCssEntrance } from "../core/css";
 import { isBrowser } from "../core/env";
 import { FACET_GAP, FACET_LEGEND_H, FACET_ROW_GAP, FACET_TITLE_H, FACET_TITLE_SIZE, planFacets, type FacetPlan, type FacetScale, type FacetType } from "../core/facet";
-import { useHydrated, useMeasuredNode, useReducedMotion } from "../core/hooks";
+import { useHydrated, useMeasuredNode, usePrinting, useReducedMotion } from "../core/hooks";
 import { langOf } from "../core/i18n";
+import { ENTRANCE_MS, entranceRate } from "../core/motion";
+import { rowsOf } from "../core/readProps";
 import type { Highlight, Row } from "../core/types";
 import { useChartLocale, useChartTheme } from "../theme/context";
 
@@ -68,7 +70,7 @@ export function ChartFacets<T = Row>(props: ChartFacetsProps<T>) {
   const more = (props.chart as { facetPlan?: (plan: FacetPlan, cp: Record<string, unknown>, locale: string) => FacetPlan }).facetPlan;
   const plan = useMemo(
     () => {
-      const base = planFacets({ type: props.type, data: props.data as readonly Row[], by: props.by, columns: props.columns, scale: props.scale, chartProps: cp, highlight: props.highlight as Highlight<Row> | undefined, syncId: props.syncId, width, height: props.height, title, locale, lang });
+      const base = planFacets({ type: props.type, data: rowsOf(props.data as readonly Row[]), by: props.by, columns: props.columns, scale: props.scale, chartProps: cp, highlight: props.highlight as Highlight<Row> | undefined, syncId: props.syncId, width, height: props.height, title, locale, lang });
       return more ? more(base, cp, locale) : base;
     },
     // chartProps can be a new object on every render. The chart receives these values, so the plan is rebuilt when they change
@@ -76,10 +78,12 @@ export function ChartFacets<T = Row>(props: ChartFacetsProps<T>) {
     [props.type, props.data, props.by, props.columns, props.scale, JSON.stringify(cp, (_, v) => (typeof v === "function" ? String(v) : v)), props.highlight, props.syncId, width, props.height, title, locale, lang, more],
   );
   const descId = `${useId().replace(/:/g, "")}fd`;
-  // Panels appear in turn with the shared entrance (cssEntrance). With reduced motion, and on the first paint that hydrates the server render, they show their final state
+  // Panels appear in turn with the shared entrance (cssEntrance). With reduced motion, in print, and on the first paint that hydrates the server render, they show their final state
   const reduced = useReducedMotion((cp.reducedMotion as "auto" | boolean | undefined) ?? "auto");
+  const printing = usePrinting();
   const hydrated = useHydrated();
-  const entrance = useCssEntrance({ motion: { enabled: cp.animate !== false && !reduced && isBrowser }, hydrated }, { waiting: false, generation: 0 });
+  const entrance = useCssEntrance({ motion: { enabled: cp.animate !== false && !reduced && !printing && isBrowser }, hydrated }, { waiting: false, generation: 0 });
+  const rate = entranceRate(plan.panels.length * STAGGER + FADE_MS, ENTRANCE_MS);
   const Chart = props.chart;
   return (
     <div ref={ref} role="group" aria-label={title} aria-describedby={descId} className={props.className} style={{ position: "relative", width: "100%", ...props.style }}>
@@ -87,10 +91,12 @@ export function ChartFacets<T = Row>(props: ChartFacetsProps<T>) {
         {props.description ?? plan.description}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${plan.cols}, minmax(0, 1fr))`, columnGap: FACET_GAP, rowGap: FACET_ROW_GAP, ...(plan.legend ? { marginTop: FACET_LEGEND_H } : null) }}>
+        {/* No panels: the rows have not arrived, or there are none. One chart shows its own loading or empty state */}
+        {plan.panels.length ? null : <Chart {...cp} data={props.data} title={title} height={props.height} />}
         {plan.panels.map((pn, i) => {
           const ink = p.paint(pn.isPicked ? "accentText" : plan.isPanelPick ? "muted" : "ink");
           return (
-            <div key={pn.value} data-facet={pn.value} style={{ minWidth: 0, ...cssEntrance(entrance, false, "fade", i * STAGGER, FADE_MS) }}>
+            <div key={pn.value} data-facet={pn.value} style={{ minWidth: 0, ...cssEntrance(entrance, false, "fade", i * STAGGER, FADE_MS, rate) }}>
               {/* The panel name is part of the chart's name ("<title>, <value>"), so screen readers skip it */}
               <div aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, height: FACET_TITLE_H, fontSize: FACET_TITLE_SIZE, fontWeight: 700, lineHeight: `${FACET_TITLE_H}px`, color: ink }}>
                 <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pn.label}</span>

@@ -64,7 +64,7 @@ Data helpers:
 - Accessors accept a field name (dot paths ok) or a function (d, i) => value. Strings like "1,234", "12%", "₩5,000" are read as numbers.
 - <ChartState loading error empty onRetry> shows matching states at chart height.
 
-Bundle size per chart (Brotli by size-limit, one import including the shared core, React excluded): PieChart 15.89 KB, DonutChart 15.8 KB, FunnelChart 13.07 KB, WaffleChart 15.31 KB, Treemap 13.25 KB, SunburstChart 13.52 KB, WaterfallChart 13.91 KB, ParetoChart 13.96 KB, MarimekkoChart 13.44 KB, Heatmap 14.75 KB, RadarChart 14.1 KB, BubbleChart 17.27 KB, LineChart 28.48 KB, AreaChart 29.18 KB, StreamGraph 17.07 KB, BarChart 28.75 KB, RadialBarChart 12.12 KB, GaugeChart 12.36 KB, BulletChart 12.9 KB, Sparkline 14.9 KB, SlopeChart 13.02 KB, DumbbellChart 12.7 KB, LollipopChart 13.54 KB, BeeswarmChart 14.35 KB, RidgelineChart 13.15 KB, SankeyChart 15.1 KB, ChordChart 12.84 KB, CalendarHeatmap 15.68 KB, BumpChart 14.8 KB, BoxPlot 16.68 KB, ParallelCoordinates 13.83 KB, CandlestickChart 21.84 KB, SegmentedBar 12.83 KB, SkylineChart 19.92 KB, HistogramChart 18.76 KB, ScatterChart 23.84 KB, TileMap 16.29 KB, Choropleth 19.45 KB, SymbolMap 21.15 KB, FlowMap 21.28 KB, Tree 17.36 KB, Timeline 21.25 KB, BarRace 18.15 KB, NetworkChart 16.21 KB, SparkTable 16.23 KB, CohortChart 14.03 KB, HorizonChart 18 KB, StatCard 15.55 KB, LiveLineChart 14.2 KB
+Bundle size per chart (Brotli by size-limit, one import including the shared core, React excluded): PieChart 16.55 KB, DonutChart 16.55 KB, FunnelChart 13.69 KB, WaffleChart 15.92 KB, Treemap 13.91 KB, SunburstChart 14.17 KB, WaterfallChart 14.63 KB, ParetoChart 14.61 KB, MarimekkoChart 14.13 KB, Heatmap 15.35 KB, RadarChart 14.81 KB, BubbleChart 17.93 KB, LineChart 29.09 KB, AreaChart 29.87 KB, StreamGraph 17.82 KB, BarChart 29.38 KB, RadialBarChart 12.71 KB, GaugeChart 13.1 KB, BulletChart 13.64 KB, Sparkline 15.54 KB, SlopeChart 13.7 KB, DumbbellChart 13.35 KB, LollipopChart 14.25 KB, BeeswarmChart 15 KB, RidgelineChart 13.87 KB, SankeyChart 15.71 KB, ChordChart 13.52 KB, CalendarHeatmap 16.43 KB, BumpChart 15.48 KB, BoxPlot 17.4 KB, ParallelCoordinates 14.49 KB, CandlestickChart 22.49 KB, SegmentedBar 13.43 KB, SkylineChart 20.6 KB, HistogramChart 19.48 KB, ScatterChart 24.53 KB, TileMap 17 KB, Choropleth 20.15 KB, SymbolMap 21.8 KB, FlowMap 21.95 KB, Tree 18.02 KB, Timeline 21.92 KB, BarRace 18.81 KB, NetworkChart 16.88 KB, SparkTable 16.86 KB, CohortChart 14.59 KB, HorizonChart 18.69 KB, StatCard 16.27 KB, LiveLineChart 14.88 KB
 
 Source: https://github.com/Junhan2/ztd-charts (MIT license). The two sections below are the agent skill (skills/ztd-charts/SKILL.md) and the reference for every chart, both from the repository.
 
@@ -827,11 +827,11 @@ export function Revenue() {
 - `unit` (string): Unit appended to values. For example "%" or "ms"
 - `locale` (string, default "en-US"): Locale for numbers, dates and the text a chart writes itself (tooltips, screen reader sentences). "ko" or "ko-*" switches to Korean. Falls back to the ThemeProvider locale
 - `animate` (boolean, default true): Entry and update animation
-- `duration` (number): Animation length (ms)
+- `duration` (number): Length of each item's motion (ms). Without duration and stagger, the whole entrance is over within 1 second
 - `easing` (spring | easeOut | easeInOut | linear, default "spring"): Motion curve
 - `stagger` (number): Delay between items as they enter (ms)
 - `reducedMotion` (any, default "auto"): "auto" follows the OS setting. true always turns motion off
-- `animateOnView` (boolean, default true): Play when the chart scrolls into view
+- `animateOnView` (boolean, default false): Wait until the chart scrolls into view to play its entrance. It is blank until then, also in a picture of the whole page
 - `showLabels` (boolean, default true): Labels drawn on the chart (values and names)
 - `tooltip` (tooltip, default true): Show tooltips. { template: "{label} · {value} · owner {owner}" } writes them: {label}, {value}, {series} or any other column of the row. \n starts a new line, and a line with an empty value is left out
 - `syncId` (string): Charts with the same syncId show the hovered x together (line, area, bar, candlestick, skyline). <ChartGrid sync> sets one for every chart inside it

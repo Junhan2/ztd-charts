@@ -12,6 +12,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart, type ChartCtx } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { lttb } from "../data/parse";
 import { niceWidth } from "../layout/stats";
 import { HORIZON_MAX_SERIES } from "../spec/meta";
@@ -146,6 +147,7 @@ function placeLegend(entries: LegendEntry[], w: number) {
  * and values below the baseline are mirrored into the same row in the down color. Rows share one B by default, so their heights compare
  */
 export function HorizonChart<T = Row>(props: HorizonChartProps<T>) {
+  props = readProps("horizon", props);
   // The data, the bands and the legend text are worked out before useChart: the legend can wrap, and the chart height depends on it
   const locale = useChartLocale(props.locale);
   const msg = MSG[langOf(locale)];

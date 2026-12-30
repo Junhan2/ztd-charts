@@ -10,6 +10,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { numGetter, strGetter } from "../data/accessor";
 
 export interface LollipopChartProps<T = Row> extends BaseChartProps<T> {
@@ -31,6 +32,7 @@ interface Pop<T> {
 
 /** Lollipop chart: a line and a dot instead of a bar. Looks light even with many items */
 export function LollipopChart<T = Row>(props: LollipopChartProps<T>) {
+  props = readProps("lollipop", props);
   const vertical = props.orientation === "vertical";
   const n0 = props.data.length;
   const c = useChart(props, { height: (w) => (vertical ? Math.max(200, Math.min(280, w * 0.52)) : Math.max(150, Math.min(380, n0 * 28 + 30))), duration: 800, stagger: 60 });

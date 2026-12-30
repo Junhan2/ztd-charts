@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { PENDING_ROWS, readProps } from "../core/readProps";
 
 const en = {
   radial: "Radial bar chart",
@@ -49,6 +50,7 @@ interface RingInfo<T> {
 
 /** Radial bar chart: ratios such as progress toward a goal, drawn as rings */
 export function RadialBarChart<T = Row>(props: RadialBarChartProps<T>) {
+  props = readProps("radialBar", props);
   const c = useChart(props, { height: (w) => Math.max(200, Math.min(270, w * 0.6)), duration: 1000, stagger: 120, format: "percent" });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];
@@ -174,9 +176,11 @@ function TickArc(props: { cx: number; cy: number; r: number; len: number; start:
 
 /** Gauge: the current value and target of a single KPI. variant="ring" draws a progress ring, "ticks" draws ticks */
 export function GaugeChart<T = Row>(props: GaugeChartProps<T>) {
-  const data = useMemo(() => props.data ?? ([{ value: props.value ?? 0, target: props.target }] as unknown as T[]), [props.data, props.value, props.target]);
+  props = readProps("gauge", props);
+  // A value given as a prop needs no rows
+  const data = useMemo(() => (props.data === PENDING_ROWS && props.value !== undefined ? ([{ value: props.value, target: props.target }] as unknown as T[]) : props.data!), [props.data, props.value, props.target]);
   const variant = props.variant ?? "arc";
-  const c = useChart({ ...props, data } as BaseChartProps<T>, { height: (w) => (variant === "semi" ? Math.max(150, Math.min(210, w * 0.5)) : Math.max(180, Math.min(240, w * 0.6))), duration: 1100, format: "integer", notFields: ["label"] });
+  const c = useChart({ ...props, data } as BaseChartProps<T>, { height: (w) => (variant === "semi" ? Math.max(150, Math.min(210, w * 0.5)) : Math.max(180, Math.min(240, w * 0.6))), duration: 1100, format: "integer" });
   const { p, width: W, height: H } = c;
   const gv = numGetter(props.valueKey, "value");
   const gt = numGetter(props.targetKey, "target");

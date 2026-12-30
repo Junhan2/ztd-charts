@@ -4,13 +4,14 @@ import { cssEntrance, useCssEntrance } from "../core/css";
 import { clamp, sum } from "../core/geometry";
 import { HIGHLIGHT_KEYWORDS, resolveHighlight } from "../core/highlight";
 import { plural, type ChartLang } from "../core/i18n";
-import type { Mark } from "../core/motion";
+import { entranceRate, type Mark } from "../core/motion";
 import { colorScaleOf, scaleSwatch, scaleT } from "../core/palette";
 import { ScaleLegend, scaleLegendWidth } from "../core/scaleLegend";
 import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { numGetter, strGetter } from "../data/accessor";
 import { BaseMap } from "../geo/BaseMap";
 import { BUILTIN_MAPS, chooseMap } from "../geo/registry";
@@ -118,6 +119,7 @@ interface RegionInfo<T> {
  * Small regions are hard to see on a map, so when there is room the highest and lowest regions are listed beside it
  */
 export function Choropleth<T = Row>(props: ChoroplethProps<T>) {
+  props = readProps("choropleth", props);
   const gr = strGetter(props.region, "region");
   const choice = useMemo(() => chooseMap(props.map, () => props.data.map((d, i) => gr(d, i))), [props.map, props.data, props.region]); // eslint-disable-line react-hooks/exhaustive-deps
   const source = choice && "map" in choice ? choice.map : null;
@@ -281,6 +283,7 @@ export function Choropleth<T = Row>(props: ChoroplethProps<T>) {
   const enabled = useCssEntrance(c, motion);
   const dur = c.motion.duration ?? 480;
   const stg = c.motion.stagger ?? 60;
+  const rate = entranceRate((BANDS - 1) * stg + dur, c.motion.limit);
 
   const active = c.active !== null ? listed[c.active] : undefined;
   let tip: TooltipData | null = null;
@@ -386,7 +389,7 @@ export function Choropleth<T = Row>(props: ChoroplethProps<T>) {
             {layout.context.length ? <BaseMap p={p} frame={frame} regions={layout.context} opacity={0.6} /> : null}
             {bands.map((members, band) =>
               members.length ? (
-                <g key={band} style={cssEntrance(enabled, motion.waiting, "fade", band * stg, dur)}>
+                <g key={band} style={cssEntrance(enabled, motion.waiting, "fade", band * stg, dur, rate)}>
                   {members.map((k) => {
                     const r = regions[k];
                     // While a legend step is hovered, regions outside it take the no-data color (so even the lightest step does not blend with dimmed regions)

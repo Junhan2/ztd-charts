@@ -17,6 +17,7 @@ import { useMotion } from "../core/useMotion";
 import { getter, numGetter } from "../data/accessor";
 import type { ColorToken } from "../theme/tokens";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   name: "Candlestick chart",
@@ -186,6 +187,7 @@ function movingAverage(values: readonly number[], period: number): number[] {
 
 /** Candlestick: open, high, low and close per period. Rises in the accent color, falls in gray */
 export function CandlestickChart<T = Row>(props: CandlestickChartProps<T>) {
+  props = readProps("candlestick", props);
   const c = useChart(props, { height: (w) => Math.max(240, Math.min(340, w * 0.55)), duration: 700, format: "number" });
   const { p, width: W, height: H } = c;
 

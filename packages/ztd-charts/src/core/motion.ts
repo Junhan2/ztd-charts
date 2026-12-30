@@ -121,6 +121,11 @@ function resampleParts(src: number[], fromParts: readonly number[] | undefined, 
   return out.length === n ? out : resample(src, n);
 }
 
+/** A chart's whole entrance is over within this time (ms), however many items it has, unless the caller sets duration or stagger */
+export const ENTRANCE_MS = 900;
+/** How much faster an entrance this long (ms) has to go to end within the limit. 1 when it does already */
+export const entranceRate = (length: number, limit = Infinity): number => Math.max(1, length / limit);
+
 export class MotionEngine<M> {
   private tracks = new Map<string, Track<M>>();
   private seq = 0;
@@ -131,6 +136,8 @@ export class MotionEngine<M> {
   /** Entrance start time (ms). -1 when no entrance is running */
   entranceStart = -1;
   private maxDelay = 0;
+  /** How much faster than real time the running entrance goes */
+  private rate = 1;
 
   configure(easing: EasingName, duration: number): void {
     this.easing = easing;
@@ -216,8 +223,10 @@ export class MotionEngine<M> {
     this.entranceStart = -1;
   }
 
-  /** Starts the entrance from the held state */
-  start(now: number): void {
+  /** Starts the entrance from the held state. One that would last longer than limit (ms) goes faster, with the same order and proportions */
+  start(now: number, limit = Infinity): void {
+    // The last item to start has settled by 1.5 times its duration (a spring's tail: under 0.15px left even over 500px)
+    this.rate = entranceRate(this.maxDelay + this.duration * (this.easing === "spring" ? 1.5 : 1), limit);
     for (const t of this.tracks.values()) {
       t.t0 = now + t.delay;
       t.from = t.appear.slice();
@@ -232,9 +241,15 @@ export class MotionEngine<M> {
     this.animating = true;
   }
 
+  /** Engine time. While an entrance runs it advances at its rate, data changes in the middle of it included */
+  private at(time: number): number {
+    return this.entranceStart < 0 ? time : this.entranceStart + (time - this.entranceStart) * this.rate;
+  }
+
   /** Moves from the current values to new targets. New items start from enter; removed items go to exit */
-  update(marks: Mark<M>[], now: number, stagger = 0): void {
-    this.step(now);
+  update(marks: Mark<M>[], time: number, stagger = 0): void {
+    this.step(time);
+    const now = this.at(time);
     const seen = new Set<string>();
     let i = 0;
     for (const m of marks) {
@@ -279,9 +294,10 @@ export class MotionEngine<M> {
     this.animating = true;
   }
 
-  /** Computes the values at time now. true while still moving */
-  step(now: number): boolean {
+  /** Computes the values at this time. true while still moving */
+  step(time: number): boolean {
     if (!this.animating) return false;
+    const now = this.at(time);
     let moving = false;
     const ease = easeFn(this.easing);
     const D = this.duration / 1000;
@@ -349,14 +365,9 @@ export class MotionEngine<M> {
     return moving;
   }
 
-  /** Time elapsed since the entrance started (ms). Infinity when no entrance is running */
-  elapsed(now: number): number {
-    return this.entranceStart < 0 ? Infinity : now - this.entranceStart;
-  }
-
-  /** Estimated total length of the entrance (ms) */
-  get entranceLength(): number {
-    return this.duration + this.maxDelay;
+  /** Engine time elapsed since the entrance started (ms). Infinity when no entrance is running */
+  elapsed(time: number): number {
+    return this.entranceStart < 0 ? Infinity : this.at(time) - this.entranceStart;
   }
 
   get(key: string): number[] | undefined {

@@ -8,6 +8,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { buildTree, sortTree, type TreeNode } from "../layout/hierarchy";
 import { drawnRoot, dropBlankNames, findNodes, layoutSlots, preorder, stratify } from "../layout/tree";
 
@@ -226,6 +227,7 @@ const f1 = (v: number) => Math.round(v * 10) / 10;
  * Only the path from the highlighted node to the root gets the accent color. Click a node or press Enter to collapse or expand its branch
  */
 export function Tree<T = Row>(props: TreeProps<T>) {
+  props = readProps("tree", props);
   const radial = props.layout === "radial";
   const full = useMemo(() => {
     // The same shapes as the treemap and sunburst (group, path, children), or id/parent rows when parent is set
