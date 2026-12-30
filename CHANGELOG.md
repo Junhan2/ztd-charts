@@ -4,6 +4,11 @@ Changes to `ztd-charts`, `ztd-charts-cli` and `ztd-charts-mcp`, newest first. Th
 
 ## Unreleased
 
+## 0.14.2 (2026-12-30)
+
+### Fixed
+- Suggestions no longer add up values whose sum means nothing, such as conversion rates, averages, unit prices and scores. A table of 61 or more conversion rates got an "Other" bar with the rates of all the remaining rows added together; it now shows the 8 largest and says so in the subtitle. Such columns also get no pie, donut, waffle, Pareto or treemap. Percentages that total about 100%, and columns named as a share, still count as parts of a whole.
+
 ## 0.14.1 (2026-12-30)
 
 ### Changed
