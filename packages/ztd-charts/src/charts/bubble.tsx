@@ -14,6 +14,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import { SCATTER_KIT, type CanvasGroup, type PlacedTag, type PlotBox, type ScatterKit, type SeriesLabel } from "./scatter-kit";
 import { DOT_PAD, HEX_TOP, PLOT_BOTTOM } from "../layout/hexbin";
 import { hexFacetPlan } from "./scatter-hex";
@@ -145,6 +146,7 @@ function drawOrder<T>(a: Dot<T>, b: Dot<T>): number {
 
 /** Bubble chart: three values at once, x, y and size. Without size, a scatter plot */
 export function BubbleChart<T = Row>(props: BubbleChartProps<T>) {
+  props = readProps("bubble", props);
   // The bubble chart does not turn on scatter features even when scatter options are mixed into the spec options
   return <PointChart<T> {...props} kit={undefined} />;
 }
@@ -155,6 +157,7 @@ export function BubbleChart<T = Row>(props: BubbleChartProps<T>) {
  */
 export const ScatterChart = /* @__PURE__ */ Object.assign(
   function ScatterChart<T = Row>(props: ScatterChartProps<T>) {
+    props = readProps("scatter", props);
     return <PointChart<T> {...props} kit={SCATTER_KIT} />;
   },
   { facetPlan: hexFacetPlan },

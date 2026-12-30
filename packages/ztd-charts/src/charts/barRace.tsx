@@ -11,6 +11,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { contrastRatio, parseColor } from "../theme/color";
 import { useChartLocale, type Painter } from "../theme/context";
 import type { ChartTheme } from "../theme/tokens";
@@ -135,6 +136,7 @@ function frameIndex(m: { type: "number" | "date" | "band"; keys: string[]; xnum:
  * Static output and the first server render draw one complete frame (the last by default); the play button and frame slider are HTML outside the SVG, so they are not in the picture
  */
 export function BarRace<T = Row>(props: BarRaceProps<T>) {
+  props = readProps("barRace", props);
   const locale = useChartLocale(props.locale);
   const model = useMemo(() => {
     const m = prepSeries(props.data, props.frame ?? "frame", props.value ?? "value", props.label ?? "label", { locale, aggregate: props.aggregate ?? "sum" });
@@ -292,6 +294,7 @@ export function BarRace<T = Row>(props: BarRaceProps<T>) {
     },
     duration: 700,
     stagger: 40,
+    onScreen: true,
   });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];
@@ -324,7 +327,7 @@ export function BarRace<T = Row>(props: BarRaceProps<T>) {
   };
 
   // Playback: hooks into the animation frame loop all charts share, so time passes only while the chart is on screen and the tab is visible. A late animation frame counts for at most one frame step, so it never skips several at once
-  const active = c.motion.active;
+  const active = c.onScreen;
   useEffect(() => {
     if (!playing || !canPlay || !active) return undefined;
     let at = 0;

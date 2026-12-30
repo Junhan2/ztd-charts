@@ -13,6 +13,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { getter, numGetter, strGetter } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Waterfall chart",
@@ -55,6 +56,7 @@ interface Step<T> {
 
 /** Waterfall chart: breaks down the increases and decreases from a start value to an end value */
 export function WaterfallChart<T = Row>(props: WaterfallChartProps<T>) {
+  props = readProps("waterfall", props);
   const c = useChart(props, { height: (w) => Math.max(190, Math.min(260, w * 0.55)), duration: 650, stagger: 130 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];

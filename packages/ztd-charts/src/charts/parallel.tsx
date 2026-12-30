@@ -13,6 +13,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { strGetter, toNumber } from "../data/accessor";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Parallel coordinates",
@@ -63,6 +64,7 @@ function traceGapped(ys: readonly number[], xAt: (j: number) => number, move: (x
 
 /** Parallel coordinates: one axis per numeric metric, each row compared as a single line */
 export function ParallelCoordinates<T = Row>(props: ParallelCoordinatesProps<T>) {
+  props = readProps("parallel", props);
   const c = useChart(props, { height: (w) => Math.max(220, Math.min(320, w * 0.55)), duration: 1000 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];
@@ -71,12 +73,12 @@ export function ParallelCoordinates<T = Row>(props: ParallelCoordinatesProps<T>)
     if (props.dimensions?.length) return props.dimensions;
     const first = props.data[0] as Record<string, unknown> | undefined;
     if (!first) return [];
-    return Object.keys(first).filter((k) => props.data.slice(0, 20).every((d) => Number.isFinite(toNumber((d as Record<string, unknown>)[k]))));
+    return Object.keys(first).filter((k) => props.data.slice(0, 20).every((d) => Number.isFinite(toNumber((d as Record<string, unknown> | null)?.[k]))));
   }, [props.data, props.dimensions]);
 
   const rows = useMemo(() => {
     const gl = strGetter(props.label, "label");
-    return props.data.map((d, i) => ({ d, i, label: gl(d, i), vals: dims.map((k) => toNumber((d as Record<string, unknown>)[k])) }));
+    return props.data.map((d, i) => ({ d, i, label: gl(d, i), vals: dims.map((k) => toNumber((d as Record<string, unknown> | null)?.[k])) }));
   }, [props.data, dims, props.label]);
   const n = rows.length;
   const useCanvas = c.hydrated && n > (props.canvasThreshold ?? 1500);

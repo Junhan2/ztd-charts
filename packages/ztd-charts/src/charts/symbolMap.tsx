@@ -4,12 +4,13 @@ import { cssEntrance, useCssEntrance } from "../core/css";
 import { clamp } from "../core/geometry";
 import { resolveHighlight } from "../core/highlight";
 import { plural, type ChartLang } from "../core/i18n";
-import type { Mark } from "../core/motion";
+import { entranceRate, type Mark } from "../core/motion";
 import { categoricalDots } from "../core/palette";
 import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { hasField, numGetter, strGetter, uniq } from "../data/accessor";
 import { BaseMap } from "../geo/BaseMap";
 import { MapLabel } from "../geo/MapLabel";
@@ -119,6 +120,7 @@ function rangeOf(r: unknown, side: number): [number, number] | null {
  * Small circles are drawn over large ones so they are never hidden, and only the largest place gets the accent color. A place is a longitude and latitude, or a region name on the map (its center)
  */
 export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
+  props = readProps("symbolMap", props);
   // Reading rows: a point when both longitude and latitude are numbers, otherwise a region name
   const { counted, rows: read } = useMemo(() => {
     const has = (k: string) => props.data.some((d) => d !== null && typeof d === "object" && hasField(d as object, k));
@@ -314,6 +316,7 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
   const enabled = useCssEntrance(c, motion);
   const dur = c.motion.duration ?? 520;
   const stg = c.motion.stagger ?? 70;
+  const rate = entranceRate((BANDS - 1) * stg + dur, c.motion.limit);
   const per = Math.max(1, Math.ceil(n / BANDS));
 
   const active = c.active !== null && c.active < n ? c.active : null;
@@ -344,7 +347,7 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
   const setFromPointer = (k: number | null, type: string) => c.setActive(k, type === "touch" ? "touch" : "pointer");
   // A spike's entrance (with a delay): it grows up from its base, from height 0
   const grow = (delay: number) => {
-    const s = cssEntrance(enabled, motion.waiting, "spike", delay, dur);
+    const s = cssEntrance(enabled, motion.waiting, "spike", delay, dur, rate);
     return s?.animation ? { ...s, transformBox: "fill-box" as const, transformOrigin: "50% 100%" } : s;
   };
   // A spike is its triangle (the circle's fill and edge) and a transparent hit area at least 10px wide around it, so thin spikes are easy to point at
@@ -386,7 +389,7 @@ export function SymbolMap<T = Row>(props: SymbolMapProps<T>) {
       spike
         ? drawOrder.map((k) => markOf(pts[k], k, Math.floor(k / per) * stg))
         : Array.from({ length: Math.ceil(n / per) }, (_, band) => (
-            <g key={band} style={cssEntrance(enabled, motion.waiting, "pop", band * stg, dur)}>
+            <g key={band} style={cssEntrance(enabled, motion.waiting, "pop", band * stg, dur, rate)}>
               {pts.slice(band * per, (band + 1) * per).map((pt, j) => markOf(pt, band * per + j))}
             </g>
           )),

@@ -9,7 +9,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "15.9 KB"
+    "limit": "16.56 KB"
   },
   {
     "name": "DonutChart",
@@ -21,7 +21,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "15.82 KB"
+    "limit": "16.55 KB"
   },
   {
     "name": "FunnelChart",
@@ -33,7 +33,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.08 KB"
+    "limit": "13.69 KB"
   },
   {
     "name": "WaffleChart",
@@ -45,7 +45,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "15.31 KB"
+    "limit": "15.93 KB"
   },
   {
     "name": "Treemap",
@@ -57,7 +57,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.25 KB"
+    "limit": "13.91 KB"
   },
   {
     "name": "SunburstChart",
@@ -69,7 +69,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.53 KB"
+    "limit": "14.18 KB"
   },
   {
     "name": "WaterfallChart",
@@ -81,7 +81,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.92 KB"
+    "limit": "14.63 KB"
   },
   {
     "name": "ParetoChart",
@@ -93,7 +93,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.96 KB"
+    "limit": "14.62 KB"
   },
   {
     "name": "MarimekkoChart",
@@ -105,7 +105,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.45 KB"
+    "limit": "14.14 KB"
   },
   {
     "name": "Heatmap",
@@ -117,7 +117,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.76 KB"
+    "limit": "15.35 KB"
   },
   {
     "name": "RadarChart",
@@ -129,7 +129,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.1 KB"
+    "limit": "14.81 KB"
   },
   {
     "name": "BubbleChart",
@@ -141,7 +141,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "17.27 KB"
+    "limit": "17.93 KB"
   },
   {
     "name": "LineChart",
@@ -153,7 +153,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "28.48 KB"
+    "limit": "29.12 KB"
   },
   {
     "name": "AreaChart",
@@ -165,7 +165,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "29.18 KB"
+    "limit": "29.87 KB"
   },
   {
     "name": "StreamGraph",
@@ -177,7 +177,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "17.07 KB"
+    "limit": "17.83 KB"
   },
   {
     "name": "BarChart",
@@ -189,7 +189,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "28.75 KB"
+    "limit": "29.38 KB"
   },
   {
     "name": "RadialBarChart",
@@ -201,7 +201,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "12.12 KB"
+    "limit": "12.72 KB"
   },
   {
     "name": "GaugeChart",
@@ -213,7 +213,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "12.37 KB"
+    "limit": "13.11 KB"
   },
   {
     "name": "BulletChart",
@@ -225,7 +225,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "12.91 KB"
+    "limit": "13.65 KB"
   },
   {
     "name": "Sparkline",
@@ -237,7 +237,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.9 KB"
+    "limit": "15.54 KB"
   },
   {
     "name": "SlopeChart",
@@ -249,7 +249,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.03 KB"
+    "limit": "13.7 KB"
   },
   {
     "name": "DumbbellChart",
@@ -261,7 +261,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "12.7 KB"
+    "limit": "13.36 KB"
   },
   {
     "name": "LollipopChart",
@@ -273,7 +273,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.55 KB"
+    "limit": "14.25 KB"
   },
   {
     "name": "BeeswarmChart",
@@ -285,7 +285,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.36 KB"
+    "limit": "15 KB"
   },
   {
     "name": "RidgelineChart",
@@ -297,7 +297,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.15 KB"
+    "limit": "13.87 KB"
   },
   {
     "name": "SankeyChart",
@@ -309,7 +309,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "15.11 KB"
+    "limit": "15.72 KB"
   },
   {
     "name": "ChordChart",
@@ -321,7 +321,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "12.84 KB"
+    "limit": "13.53 KB"
   },
   {
     "name": "CalendarHeatmap",
@@ -333,7 +333,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "15.68 KB"
+    "limit": "16.44 KB"
   },
   {
     "name": "BumpChart",
@@ -345,7 +345,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.81 KB"
+    "limit": "15.48 KB"
   },
   {
     "name": "BoxPlot",
@@ -357,7 +357,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "16.68 KB"
+    "limit": "17.41 KB"
   },
   {
     "name": "ParallelCoordinates",
@@ -369,7 +369,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "13.84 KB"
+    "limit": "14.5 KB"
   },
   {
     "name": "CandlestickChart",
@@ -381,7 +381,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "21.84 KB"
+    "limit": "22.49 KB"
   },
   {
     "name": "SegmentedBar",
@@ -393,7 +393,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "12.84 KB"
+    "limit": "13.44 KB"
   },
   {
     "name": "SkylineChart",
@@ -405,7 +405,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "19.92 KB"
+    "limit": "20.61 KB"
   },
   {
     "name": "HistogramChart",
@@ -417,7 +417,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "18.77 KB"
+    "limit": "19.48 KB"
   },
   {
     "name": "ScatterChart",
@@ -429,7 +429,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "23.85 KB"
+    "limit": "24.54 KB"
   },
   {
     "name": "TileMap",
@@ -441,7 +441,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "16.3 KB"
+    "limit": "17 KB"
   },
   {
     "name": "Choropleth",
@@ -453,7 +453,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "19.45 KB"
+    "limit": "20.16 KB"
   },
   {
     "name": "SymbolMap",
@@ -465,7 +465,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "21.15 KB"
+    "limit": "21.81 KB"
   },
   {
     "name": "FlowMap",
@@ -477,7 +477,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "21.29 KB"
+    "limit": "21.95 KB"
   },
   {
     "name": "Map: world (ztd-charts/geo/world)",
@@ -507,7 +507,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "17.36 KB"
+    "limit": "18.02 KB"
   },
   {
     "name": "Timeline",
@@ -519,7 +519,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "21.25 KB"
+    "limit": "21.93 KB"
   },
   {
     "name": "BarRace",
@@ -531,7 +531,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "18.15 KB"
+    "limit": "18.82 KB"
   },
   {
     "name": "NetworkChart",
@@ -543,7 +543,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "16.22 KB"
+    "limit": "16.89 KB"
   },
   {
     "name": "SparkTable",
@@ -555,7 +555,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "16.23 KB"
+    "limit": "16.86 KB"
   },
   {
     "name": "CohortChart",
@@ -567,7 +567,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.04 KB"
+    "limit": "14.59 KB"
   },
   {
     "name": "HorizonChart",
@@ -579,7 +579,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "18 KB"
+    "limit": "18.69 KB"
   },
   {
     "name": "StatCard",
@@ -591,7 +591,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "15.55 KB"
+    "limit": "16.27 KB"
   },
   {
     "name": "LiveLineChart",
@@ -603,7 +603,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "14.2 KB"
+    "limit": "14.88 KB"
   },
   {
     "name": "ChartCard + ChartGrid + ThemeProvider",
@@ -639,7 +639,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "163.33 KB"
+    "limit": "164.47 KB"
   },
   {
     "name": "Everything (index.js)",
@@ -651,7 +651,7 @@
       "react/jsx-runtime",
       "react-dom/server"
     ],
-    "limit": "217.1 KB"
+    "limit": "217.9 KB"
   },
   {
     "name": "spec: validateSpec + specSchema",
@@ -671,6 +671,6 @@
       "packages/cli/dist/client/react.js",
       "packages/cli/dist/client/area.js"
     ],
-    "limit": "107.16 KB"
+    "limit": "107.77 KB"
   }
 ]

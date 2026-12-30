@@ -1,4 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import type { KeyboardEvent, ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +17,7 @@ import { MotionEngine } from "../src/core/motion";
 import { fitDomain, fitLogDomain, logTicks, niceStep, scaleLinear, scaleLog, timeTicks } from "../src/core/scale";
 import { prepSeries } from "../src/core/series";
 import { truncate } from "../src/core/text";
-import { FIELD_PROPS, type ChartCtx } from "../src/core/useChart";
+import type { ChartCtx } from "../src/core/useChart";
 import type { ChartEvent } from "../src/core/types";
 import { CHARTS } from "../src/spec";
 import { makePainter } from "../src/theme/context";
@@ -653,16 +652,5 @@ describe("field names missing from the data (development builds)", () => {
   it("reads the first 200 rows like validateSpec, so a field that starts after row 20 is not reported", () => {
     const rows = Array.from({ length: 30 }, (_, i) => ({ m: i, v: i, ...(i >= 24 ? { lo: i - 1, hi: i + 1 } : {}) }));
     expect(warnings(() => renderToStaticMarkup(<LineChart data={rows} x="m" y="v" lower="lo" upper="hi" width={480} animate={false} />))).toEqual([]);
-  });
-
-  it("covers every prop typed as a field accessor, and each chart lists its same-named text props in notFields", () => {
-    const dir = new URL("../src/charts/", import.meta.url);
-    const files = readdirSync(dir).map((f) => readFileSync(new URL(f, dir), "utf8"));
-    const accessors = new Set(files.flatMap((s) => [...s.matchAll(/\b(\w+)\??: (?:readonly )?\(?Accessor</g)].map((m) => m[1])));
-    expect([...accessors].sort()).toEqual([...FIELD_PROPS].sort());
-    for (const s of files) {
-      const props = [...s.matchAll(/export interface \w+Props\b[^{]*\{([\s\S]*?)\n\}/g)].flatMap((m) => [...m[1].matchAll(/^\s+(\w+)\?: (?:string|ReactNode)\b/gm)].map((p) => p[1]));
-      for (const p of props.filter((q) => accessors.has(q))) expect(s).toMatch(new RegExp(`notFields: \\[[^\\]]*"${p}"`));
-    }
   });
 });

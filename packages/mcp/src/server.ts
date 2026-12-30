@@ -4,7 +4,7 @@ import { getChartInfo, getChartSchema, isHttpUrl, listCharts, loadRows, reactSni
 import { CHARTS, GROUPS, LEVELS, parseCSV, normalizeData, specLocale, type ChartGroup, type ChartLevel } from "ztd-charts/spec";
 
 export const SERVER_NAME = "ztd-charts";
-export const SERVER_VERSION = "0.14.0";
+export const SERVER_VERSION = "0.14.1";
 /** Chart count used in the descriptions. Counted from the list so adding a chart needs no manual edit */
 const N = CHARTS.length;
 
@@ -15,6 +15,8 @@ const text = (t: string) => ({ type: "text" as const, text: t });
 const json = (v: unknown) => text(JSON.stringify(v, null, 2));
 /** An SVG longer than this is not returned as text (a 100,000-point scatter SVG is 15 MB and overflows the AI's context). A PNG and a one-line note are sent instead */
 const SVG_TEXT_LIMIT = 1_000_000;
+/** Up to this many rows, the React code in an answer carries the whole table (the caller already has a longer one) */
+const SNIPPET_ROWS = 100;
 
 /** Shows only the first part of a spec with large data (keeps responses small) */
 function trimSpec(spec: ChartSpec, rows = 20): ChartSpec {
@@ -112,7 +114,9 @@ export function createServer(): McpServer {
         // Report validation warnings together with what rendering changed (emoji removed from the PNG)
         const warns = [...v.warnings.map((w) => w.message), ...(res.notes ?? [])];
         content.push(text(`Size ${res.width}×${res.height}px${warns.length ? `\nWarnings: ${warns.join(" / ")}` : ""}`));
-        content.push(text(`// React (components)\n${reactSnippet(s)}\n// React (spec as is)\n${specSnippet(s)}`));
+        // The rows are written once, all of them. A longer table is left out of both, and the comment in the code says how many rows go there
+        const inlineData = !Array.isArray(s.data) || s.data.length <= SNIPPET_ROWS;
+        content.push(text(`// React (components)\n${reactSnippet(s, { inlineData })}\n// React (spec as is, with the same data)\n${specSnippet(s, { inlineData: false })}`));
         return { content };
       } catch (e) {
         return { isError: true, content: [text(`Render failed: ${(e as Error).message}`)] };

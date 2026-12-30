@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { yAxisWidth } from "../core/axis";
 import { cssEntrance, useCssEntrance } from "../core/css";
+import { entranceRate } from "../core/motion";
 import type { FacetPlan } from "../core/facet";
 import { formatNumber, makeTickFormatter, type FormatSpec, type ValueFormatter } from "../core/format";
 import type { ChartLang } from "../core/i18n";
@@ -226,12 +227,13 @@ export type HexView = ReturnType<typeof hexView>;
  * Cell drawing: color step paths clipped to the plot area, the outline of the selected cell, and the color legend on top. The entrance reveals the steps in order, lightest first (CSS).
  * With reduced motion, and on a first render that takes over a server render, it shows the final state
  */
-function HexLayer(props: { p: Painter; v: HexView; box: Box; active: number | null; c: { motion: { enabled: boolean }; hydrated: boolean }; m: { waiting: boolean; generation: number }; onPick: (k: number) => void }) {
+function HexLayer(props: { p: Painter; v: HexView; box: Box; active: number | null; c: { motion: { enabled: boolean; limit?: number }; hydrated: boolean }; m: { waiting: boolean; generation: number }; onPick: (k: number) => void }) {
   const { p, box, active } = props;
   const { m, legend } = props.v;
   const id = `${useId().replace(/:/g, "")}hx`;
   const enabled = useCssEntrance(props.c, props.m);
   const { scale } = m;
+  const rate = entranceRate(m.groups.length * 70 + 360, props.c.motion.limit);
   const a = active !== null ? m.cells[active] : undefined;
   const aSw = a ? scaleSwatch(p, a.t, MIN_OPACITY, scale) : null;
   return (
@@ -244,7 +246,7 @@ function HexLayer(props: { p: Painter; v: HexView; box: Box; active: number | nu
       <g key={props.m.generation} clipPath={`url(#${id})`} onClick={() => active !== null && props.onPick(active)}>
         {m.groups.map((g, gi) => {
           const s = scaleSwatch(p, g.t, MIN_OPACITY, scale);
-          return <path key={gi} className="ztd-mark" d={g.d} fill={s.fill} opacity={s.opacity * (a ? 0.55 : 1)} style={cssEntrance(enabled, props.m.waiting, "fade", gi * 70, 360)} />;
+          return <path key={gi} className="ztd-mark" d={g.d} fill={s.fill} opacity={s.opacity * (a ? 0.55 : 1)} style={cssEntrance(enabled, props.m.waiting, "fade", gi * 70, 360, rate)} />;
         })}
         {a && aSw ? <path d={hexPath(m.grid, [a], hexGap(m.grid.w))} fill={aSw.fill} fillOpacity={aSw.opacity} stroke={p.paint("ink")} strokeWidth={2} strokeLinejoin="round" pointerEvents="none" /> : null}
       </g>

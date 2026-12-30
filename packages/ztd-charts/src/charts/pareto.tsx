@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Pareto chart",
@@ -55,6 +56,7 @@ interface ParetoBar<T> {
 
 /** Pareto chart: bars sorted largest first plus a cumulative percentage line. Shows how few top items make up 80% */
 export function ParetoChart<T = Row>(props: ParetoChartProps<T>) {
+  props = readProps("pareto", props);
   const c = useChart(props, { height: (w) => Math.max(190, Math.min(260, w * 0.55)), duration: 650, stagger: 55 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];

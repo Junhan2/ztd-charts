@@ -15,6 +15,7 @@ import { overlaps, textWidth, truncate, type Box } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData, TooltipRow } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { DAY, readTimeline, statusStrip, timelineDomain, timelineGroups, timelineRows, type TimeKind, type TimelineItem, type TimelineSort } from "../layout/timeline";
 
 const en = {
@@ -164,6 +165,7 @@ function bound(sorted: readonly number[], v: number, after = false): number {
  * Items with the same name share a row, and overlapping items get separate lanes so none is hidden. An item whose start equals its end is a point
  */
 export function Timeline<T = Row>(props: TimelineProps<T>) {
+  props = readProps("timeline", props);
   const model = useMemo(
     () => readTimeline(props.data, { label: props.label, start: props.start, end: props.end, group: props.group, status: props.status }, { xType: props.xType, dayFirst: props.dayFirst, now: props.now }),
     [props.data, props.label, props.start, props.end, props.group, props.status, props.xType, props.dayFirst, props.now],

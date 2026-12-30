@@ -398,7 +398,8 @@ export function useSpecChart(props: ChartProps, components: typeof CHART_COMPONE
     ...encodingToProps(def, spec.encoding),
     ...options,
     ...(tooltip ? { tooltip } : {}),
-    data: rows,
+    // No data in the spec: the chart draws its loading state, as the component does
+    data: spec.data == null ? undefined : rows,
     ...(props.width !== undefined ? { width: props.width } : {}),
     ...(props.height !== undefined ? { height: props.height } : {}),
     ...(props.animate !== undefined ? { animate: props.animate } : {}),

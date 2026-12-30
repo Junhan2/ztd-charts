@@ -1,6 +1,6 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { CardTitleContext } from "../core/cardTitle";
-import { ensureBaseStyles } from "../core/css";
+import { ensureBaseStyles, SKELETON } from "../core/css";
 import { useIsoLayoutEffect } from "../core/env";
 import { SyncContext } from "../core/sync";
 import { langOf, type ChartLang } from "../core/i18n";
@@ -431,8 +431,8 @@ export function ChartState(props: ChartStateProps) {
   if (props.loading) {
     return (
       <div role="status" aria-busy="true" aria-label={text.loading} style={{ height: h, display: "flex", alignItems: "flex-end", gap: 8, padding: "12px 4px" }}>
-        {[0.55, 0.8, 0.4, 0.95, 0.65, 0.75, 0.5].map((k, i) => (
-          <span key={i} className="ztd-skeleton" style={{ flex: 1, height: `${k * 100}%`, background: p.paint("lift"), borderRadius: 6, animationDelay: `${i * 90}ms` }} />
+        {SKELETON.map((k, i) => (
+          <span key={i} className="ztd-skeleton" style={{ flex: 1, height: `${k * 100}%`, background: p.paint("lift"), borderRadius: p.theme.radiusMark, animationDelay: `${i * 90}ms` }} />
         ))}
       </div>
     );

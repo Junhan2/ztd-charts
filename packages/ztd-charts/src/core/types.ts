@@ -44,7 +44,7 @@ export interface TooltipData {
 export interface AnimationProps {
   /** Entrance and transition animation. Default true */
   animate?: boolean;
-  /** Duration (ms). Default 900 */
+  /** Length of each item's motion (ms). The default differs per chart. Without duration and stagger, the whole entrance is over within 1 second */
   duration?: number;
   /** Default "spring" */
   easing?: EasingName;
@@ -54,7 +54,10 @@ export interface AnimationProps {
   replayKey?: string | number;
   /** "auto" follows the OS reduced-motion setting. true always turns motion off, false always keeps it on. Default "auto" */
   reducedMotion?: "auto" | boolean;
-  /** Plays when the chart enters the screen. false plays right on mount. Default true */
+  /**
+   * true waits for the chart to come on screen before its entrance, so charts appear one by one as the page scrolls, and stay blank until then.
+   * By default nothing waits: a chart on screen plays as it mounts, and one that mounts off screen is drawn at once
+   */
   animateOnView?: boolean;
 }
 

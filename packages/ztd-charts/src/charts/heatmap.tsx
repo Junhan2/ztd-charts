@@ -15,6 +15,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Heatmap",
@@ -61,6 +62,7 @@ interface CellInfo<T> {
 
 /** Heatmap: the size of each cell where two categories meet, shown as color intensity */
 export function Heatmap<T = Row>(props: HeatmapProps<T>) {
+  props = readProps("heatmap", props);
   const c = useChart(props, { height: (w) => Math.max(180, Math.min(300, w * 0.48)), duration: 600, stagger: 0 });
   const { p, width: W, height: H } = c;
 

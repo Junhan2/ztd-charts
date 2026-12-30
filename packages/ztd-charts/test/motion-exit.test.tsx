@@ -4,7 +4,7 @@
 // There is no jsdom, so the chart mounts on a small DOM that imitates only what react-dom/client uses.
 // window must exist for isBrowser to be true and for animation to turn on
 import type { ReactNode } from "react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const HTML = "http://www.w3.org/1999/xhtml";
 
@@ -68,11 +68,22 @@ class FakeNode {
 
 /** Collected in place of requestAnimationFrame, then run at a chosen time */
 const frames: ((t: number) => void)[] = [];
+/** Window event listeners and print media query listeners, kept so a test can fire them (charts add the print listeners once, with the first chart) */
+const winEvents: Record<string, ((e: { type: string }) => void)[]> = {};
+const printMedia: ((e: { matches: boolean }) => void)[] = [];
 
 function installDom() {
   const doc = new FakeNode(9, "#document", null) as FakeNode & Record<string, unknown>;
   const el = (name: string, ns = HTML) => new FakeNode(1, name, doc, ns);
-  const win: Record<string, unknown> = { document: doc, addEventListener() {}, removeEventListener() {}, HTMLIFrameElement: class {}, innerHeight: 900, devicePixelRatio: 1 };
+  const win: Record<string, unknown> = {
+    document: doc,
+    addEventListener: (type: string, fn: (e: { type: string }) => void) => void (winEvents[type] ??= []).push(fn),
+    removeEventListener() {},
+    matchMedia: (q: string) => ({ matches: false, addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => q === "print" && printMedia.push(fn), removeEventListener() {} }),
+    HTMLIFrameElement: class {},
+    innerHeight: 900,
+    devicePixelRatio: 1,
+  };
   const root = doc.appendChild(el("html"));
   Object.assign(doc, {
     defaultView: win,
@@ -100,6 +111,8 @@ type Mods = {
   act: typeof import("react").act;
   createRoot: typeof import("react-dom/client").createRoot;
   Chart: typeof import("../src/charts/Chart").Chart;
+  CHART_COMPONENTS: typeof import("../src/charts/Chart").CHART_COMPONENTS;
+  encodingToProps: typeof import("../src/charts/Chart").encodingToProps;
   spec: typeof import("../src/spec");
 };
 let mods: Mods;
@@ -120,7 +133,7 @@ beforeAll(async () => {
     import("../src/geo/kr-sido"),
   ]);
   geo.registerMap(world.world, us.usStates, kr.krSido);
-  mods = { act: react.act, createRoot: client.createRoot, Chart: chart.Chart, spec };
+  mods = { act: react.act, createRoot: client.createRoot, Chart: chart.Chart, CHART_COMPONENTS: chart.CHART_COMPONENTS, encodingToProps: chart.encodingToProps, spec };
 });
 
 afterAll(() => {
@@ -194,5 +207,147 @@ describe("turning motion on after a first drawing without it (interactive HTML t
     const hidden = (n: FakeNode): number => (n.style.opacity === "0" || n.style.animation ? 1 : 0) + n.childNodes.reduce((s, c) => s + hidden(c), 0);
     expect([frames.length, hidden(container)]).toEqual([0, 0]);
     await act(async () => root.unmount());
+  });
+});
+
+/** Shape geometry and inline entrance styles of the whole tree (generated ids differ between roots, so they are left out) */
+const GEOMETRY = ["d", "x", "y", "width", "height", "r", "cx", "cy", "points", "transform", "opacity"];
+const drawing = (n: FakeNode): string => [...GEOMETRY.map((k) => n.attrs.get(k) ?? ""), String(n.style.opacity ?? ""), String(n.style.animation ?? ""), ...n.childNodes.map(drawing)].join("|");
+
+/** A drawing without its CSS entrance styles */
+const still = (d: string) => d.replace(/ztd-[a-z]+ \d+ms [^|]*backwards/g, "");
+
+describe("entrance", () => {
+  const mount = async (node: ReactNode) => {
+    const el = (doc.body as FakeNode).appendChild(new FakeNode(1, "div", doc));
+    const root = mods.createRoot(el as unknown as HTMLElement);
+    await mods.act(async () => root.render(node));
+    return { el, root };
+  };
+
+  // Run out what is left. Dropping a requested frame would stop the clock all charts share
+  afterEach(() => play());
+
+  /** Frames up to 1 second from now. A few are enough: the engine computes each position from the time alone */
+  const play = async () => {
+    const t0 = performance.now();
+    for (const t of [250, 500, 750, 1000]) await mods.act(async () => frames.splice(0).forEach((fn) => fn(t0 + t)));
+  };
+
+  it("every chart is fully drawn within 1 second", async () => {
+    const { act, Chart, spec } = mods;
+    // When the CSS entrances end (ms): the longest delay plus duration in the tree
+    const cssEnd = (n: FakeNode): number => {
+      const m = /^\S+ (\d+)ms .* (\d+)ms backwards$/.exec(String(n.style.animation ?? ""));
+      return Math.max(m ? Number(m[1]) + Number(m[2]) : 0, ...n.childNodes.map(cssEnd));
+    };
+    const slow: string[] = [];
+    // Every example, and the charts whose entrance runs in CSS with many more items
+    const waffle = spec.CHARTS.find((d) => d.type === "waffle")!;
+    const long = [{ cells: 400 }, { shape: "arc", cells: 400 }].map((o) => ({ type: "waffle", example: { ...waffle.example, options: { ...waffle.example.options, ...o } } }));
+    for (const def of [...spec.CHARTS, ...long]) {
+      const s = { ...def.example, options: { ...def.example.options, autoplay: undefined } };
+      const final = await mount(<Chart spec={s as typeof def.example} width={560} animate={false} />);
+      const { el, root } = await mount(<Chart spec={s} width={560} />);
+      if (drawing(el) === drawing(final.el)) slow.push(`${def.type}: no entrance`);
+      await play();
+      if (still(drawing(el)) !== drawing(final.el)) slow.push(`${def.type}: still moving`);
+      if (cssEnd(el) > 900) slow.push(`${def.type}: CSS until ${cssEnd(el)}ms`);
+      await act(async () => [root, final.root].forEach((r) => r.unmount()));
+    }
+    expect(slow).toEqual([]);
+  }, 60_000);
+
+  /** A drawing whatever the order of its shapes: marks that were there before keep their place in the document */
+  const sorted = (n: FakeNode) => still(drawing(n)).split("|").sort().join("|");
+  it("rows that arrive after mounting, in place of undefined or [], are fully drawn within 1 second too", async () => {
+    const { act, spec } = mods;
+    const slow: string[] = [];
+    for (const [k, def] of spec.CHARTS.entries()) {
+      const Comp = mods.CHART_COMPONENTS[def.type];
+      const { data: _, ...props } = { ...mods.encodingToProps(def, def.example.encoding), ...def.example.options, autoplay: undefined, width: 560 } as Record<string, unknown>;
+      const rows = spec.inlineRows(def.example.data)!;
+      const final = await mount(<Comp {...props} data={rows} animate={false} />);
+      const { el, root } = await mount(<Comp {...props} data={k % 2 ? undefined : []} />);
+      await play();
+      await act(async () => root.render(<Comp {...props} data={rows} />));
+      await play();
+      if (sorted(el) !== sorted(final.el)) slow.push(def.type);
+      await act(async () => [root, final.root].forEach((r) => r.unmount()));
+    }
+    expect(slow).toEqual([]);
+  }, 60_000);
+
+  it("a chart that mounts off screen is drawn at once; with animateOnView it waits for its turn", async () => {
+    const { act, Chart, spec } = mods;
+    // Below the window (900px high), and the observer never reports
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+    const rect = vi.spyOn(FakeNode.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 1200, top: 1200, left: 0, right: 480, bottom: 1500, width: 480, height: 300 });
+    // The bar moves through the motion engine, the waffle through CSS, the cohort chart has its own clock
+    for (const type of ["bar", "waffle", "cohort"]) {
+      const s = spec.CHARTS.find((d) => d.type === type)!.example;
+      const final = await mount(<Chart spec={s} width={480} animate={false} />);
+      const off = await mount(<Chart spec={s} width={480} />);
+      const waits = await mount(<Chart spec={{ ...s, options: { ...s.options, animateOnView: true } }} width={480} />);
+      expect([drawing(off.el) === drawing(final.el), drawing(waits.el) === drawing(final.el)], type).toEqual([true, false]);
+      await act(async () => [final, off, waits].forEach((x) => x.root.unmount()));
+    }
+    rect.mockRestore();
+    vi.stubGlobal("IntersectionObserver", undefined);
+  });
+
+  it("a replay that reaches a chart far off screen plays when the reader gets near it", async () => {
+    const { act, Chart, spec } = mods;
+    const observers: { near: boolean; report: (e: unknown[]) => void }[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(report: (e: unknown[]) => void, o: { rootMargin: string }) { observers.push({ report, near: o.rootMargin.startsWith("240px") }); }
+      observe() {}
+      disconnect() {}
+    });
+    const s = spec.CHARTS.find((d) => d.type === "bar")!.example;
+    const final = await mount(<Chart spec={s} width={480} animate={false} />);
+    const { el, root } = await mount(<Chart spec={s} width={480} replayKey={0} />);
+    await play();
+    await act(async () => root.render(<Chart spec={s} width={480} replayKey={1} />));
+    expect(drawing(el)).toBe(drawing(final.el));
+    await act(async () => observers.filter((o) => o.near).forEach((o) => o.report([{ isIntersecting: true }])));
+    expect(drawing(el)).not.toBe(drawing(final.el));
+    await play();
+    expect(drawing(el)).toBe(drawing(final.el));
+    await act(async () => [root, final.root].forEach((r) => r.unmount()));
+    vi.stubGlobal("IntersectionObserver", undefined);
+  });
+});
+
+describe("printing", () => {
+  it("charts still waiting off screen draw their final state on beforeprint or the print media query, and do not replay after", async () => {
+    const { act, createRoot, Chart, spec } = mods;
+    // Off screen: the observer never reports
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+    // The bar moves through the motion engine, the waffle through CSS animation
+    const charts = ["bar", "waffle"].map((t) => spec.CHARTS.find((d) => d.type === t)!.example).map((s) => ({ ...s, options: { ...s.options, animateOnView: true } }));
+    const mount = async (animate?: boolean) => {
+      const el = (doc.body as FakeNode).appendChild(new FakeNode(1, "div", doc));
+      const root = createRoot(el as unknown as HTMLElement);
+      await act(async () => root.render(<>{charts.map((s) => <Chart key={s.type} spec={s} width={480} animate={animate} />)}</>));
+      return { el, root };
+    };
+    const final = await mount(false);
+    const fire = (type: string) => winEvents[type]?.forEach((fn) => fn({ type }));
+    const triggers: [() => void, () => void][] = [
+      [() => fire("beforeprint"), () => fire("afterprint")],
+      [() => printMedia.forEach((fn) => fn({ matches: true })), () => printMedia.forEach((fn) => fn({ matches: false }))],
+    ];
+    for (const [start, end] of triggers) {
+      frames.length = 0;
+      const { el, root } = await mount();
+      const waiting = drawing(el);
+      await act(async () => start());
+      const printed = drawing(el);
+      await act(async () => end());
+      expect([waiting === drawing(final.el), printed === drawing(final.el), drawing(el) === drawing(final.el), frames.length]).toEqual([false, true, true, 0]);
+      await act(async () => root.unmount());
+    }
+    await act(async () => final.root.unmount());
   });
 });

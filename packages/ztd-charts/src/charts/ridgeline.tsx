@@ -13,6 +13,7 @@ import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import { kde } from "../layout/stats";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Ridgeline",
@@ -63,6 +64,7 @@ const SAMPLES = 72;
 
 /** Ridgeline: overlapping, stacked curves of each group's distribution */
 export function RidgelineChart<T = Row>(props: RidgelineChartProps<T>) {
+  props = readProps("ridgeline", props);
   const groups0 = useMemo(() => uniq(props.data.map((d, i) => strGetter(props.group, "group")(d, i))), [props.data, props.group]);
   const c = useChart(props, { height: () => Math.max(180, Math.min(380, groups0.length * 36 + 60)), duration: 900, stagger: 90 });
   const { p, width: W, height: H } = c;

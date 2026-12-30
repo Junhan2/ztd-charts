@@ -12,6 +12,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { ranks } from "../layout/stats";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Bump chart",
@@ -41,6 +42,7 @@ interface BumpLine {
 
 /** Bump chart: rank changes over time */
 export function BumpChart<T = Row>(props: BumpChartProps<T>) {
+  props = readProps("bump", props);
   const c = useChart(props, { height: (w) => Math.max(200, Math.min(300, w * 0.55)), duration: 1100, stagger: 90 });
   const { p, width: W, height: H } = c;
   const byRank = props.rank !== undefined || props.value === undefined;

@@ -5,7 +5,7 @@ import { cssEntrance, useCssEntrance } from "../core/css";
 import { dayFirstOf, formatDate, isoDay, toDate, type DayFirstProps } from "../core/format";
 import { resolveHighlight } from "../core/highlight";
 import { lazyArray } from "../core/lazy";
-import type { Mark } from "../core/motion";
+import { entranceRate, type Mark } from "../core/motion";
 import { colorScaleOf, heatColor, scaleSwatch, scaleT } from "../core/palette";
 import { extent, robustMax } from "../core/scale";
 import { textWidth } from "../core/text";
@@ -14,6 +14,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { getter, numGetter } from "../data/accessor";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Calendar heatmap",
@@ -59,6 +60,7 @@ const MIN_OPACITY = 0.18;
 
 /** Calendar heatmap: daily amounts on a weekly grid (over 1 year, split into rows by year) */
 export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
+  props = readProps("calendar", props);
   const model = useMemo(() => {
     const gd = getter(props.date, "date");
     const gv = numGetter(props.value, "value");
@@ -152,6 +154,7 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
   );
 
   const D = c.motion.duration ?? 700;
+  const rate = entranceRate(D * 0.9 + 320, c.motion.limit);
   // The SVG runs the per-week entrance in CSS, and the engine only handles the start time and waiting for the chart to come into view. The canvas draws from the progress value
   const marks = useMemo<Mark<number>[]>(() => [{ key: "__clock", to: [1], from: [0], delay: useCanvas ? 0 : D * 0.9, data: 0 }], [D, useCanvas]);
   const m = useMotion(marks, c.motion);
@@ -218,7 +221,7 @@ export function CalendarHeatmap<T = Row>(props: CalendarHeatmapProps<T>) {
     return [...byWeek.entries()].map(([k, list]) => {
       const w = list[0].week;
       return (
-        <g key={k} style={cssEntrance(enabled, m.waiting, "fade", (w / Math.max(1, weeks - 1)) * D * 0.9, 320)}>
+        <g key={k} style={cssEntrance(enabled, m.waiting, "fade", (w / Math.max(1, weeks - 1)) * D * 0.9, 320, rate)}>
           {list.map((d) => {
             const q = { x: x0 + d.week * step, y: d.year * blockH + topH + d.wd * step };
             // Negative values get color too (tOf is a scale that continues through negatives). Only 0 gets the empty cell color

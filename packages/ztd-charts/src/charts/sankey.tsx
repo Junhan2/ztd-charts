@@ -11,6 +11,7 @@ import { useMotion } from "../core/useMotion";
 import { hasField, numGetter, strGetter } from "../data/accessor";
 import { dimensionLinks, SANKEY_MAX_DIMENSIONS, sankeyGraph, sankeyLayout, sankeyLinkPath, type SankeyLink, type SankeyNode, type SankeyNodeIn } from "../layout/sankey";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Sankey diagram",
@@ -69,6 +70,7 @@ export interface SankeyChartProps<T = Row> extends Omit<BaseChartProps<T>, "high
 
 /** Sankey diagram: the volume of flows between stages */
 export function SankeyChart<T = Row>(props: SankeyChartProps<T>) {
+  props = readProps("sankey", props);
   const c = useChart(props, { height: (w) => Math.max(220, Math.min(340, w * 0.6)), duration: 1000, stagger: 70 });
   const { p, width: W, height: H } = c;
   const msg = MSG[c.lang];

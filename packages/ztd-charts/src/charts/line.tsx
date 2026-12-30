@@ -24,6 +24,7 @@ import { uniq } from "../data/accessor";
 import { lttb } from "../data/parse";
 import { stack } from "../layout/stack";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import type { Painter } from "../theme/context";
 
 const en = {
@@ -894,11 +895,13 @@ function XYChart<T>(props: (LineChartProps<T> & AreaChartProps<T>) & { kind: "li
 
 /** Line chart: change over time. Only the highlighted series is in color */
 export function LineChart<T = Row>(props: LineChartProps<T>) {
+  props = readProps("line", props);
   return <XYChart {...props} kind="line" />;
 }
 
 /** Area chart: cumulative totals and changes in composition (stacked, 100% stacked) */
 export function AreaChart<T = Row>(props: AreaChartProps<T>) {
+  props = readProps("area", props);
   return <XYChart {...props} kind="area" hatchKit={AREA_HATCH} />;
 }
 

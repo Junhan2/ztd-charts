@@ -10,6 +10,7 @@ import { textWidth } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { getter, numGetter } from "../data/accessor";
 
 const TOP = 10;
@@ -81,7 +82,8 @@ function valueAt<T>(pts: Pt<T>[], td: number): number {
  * Pointing at a point with the mouse or keyboard pauses it so the value can be read. With reduced motion, it moves only when a point comes in
  */
 export function LiveLineChart<T = Row>(props: LiveLineChartProps<T>) {
-  const c = useChart(props, { height: (w) => Math.max(160, Math.min(260, w * 0.42)), duration: 500 });
+  props = readProps("live", props);
+  const c = useChart(props, { height: (w) => Math.max(160, Math.min(260, w * 0.42)), duration: 500, onScreen: true });
   const { p, width: W, height: H } = c;
   const gid = useId().replace(/:/g, "");
   const win = Math.max(1000, props.window ?? 60000);
@@ -141,7 +143,7 @@ export function LiveLineChart<T = Row>(props: LiveLineChartProps<T>) {
   // The time at the right edge of the screen (stepClock). When data stops, it keeps flowing past the newest point
   const clock = useRef(0);
   const moving = c.motion.enabled;
-  const shown = c.motion.active;
+  const shown = c.onScreen;
   if (!moving || !clock.current || Math.abs(clock.current - tA) > win) clock.current = tA;
   const shift = (tA - clock.current) * px;
 

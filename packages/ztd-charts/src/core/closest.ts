@@ -1,7 +1,4 @@
-/**
- * "Did you mean" lookups: the nearest name in a list. Kept apart from the spec validator, so a chart can use it
- * without loading the validator and the map tables it imports
- */
+/** "Did you mean" lookups: the nearest name in a list. Shared by the spec validator and the development checks of the charts */
 export function levenshtein(a: string, b: string): number {
   const m = a.length;
   const n = b.length;

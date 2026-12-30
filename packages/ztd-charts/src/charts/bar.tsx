@@ -21,6 +21,7 @@ import { useSync } from "../core/sync";
 import { useMotion } from "../core/useMotion";
 import { divergingLead, divergingStack, stack } from "../layout/stack";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import { compositeHex } from "../theme/color";
 
 const en = {
@@ -133,6 +134,7 @@ interface BarSeg {
 
 /** Bar chart: grouped, stacked, 100% and diverging bars, plus horizontal bars */
 export function BarChart<T = Row>(props: BarChartProps<T>) {
+  props = readProps("bar", props);
   const layout = props.layout ?? "grouped";
   const diverging = layout === "diverging";
   const horizontal = props.orientation === "horizontal" || (diverging && props.orientation === undefined);

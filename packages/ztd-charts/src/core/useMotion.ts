@@ -3,9 +3,9 @@ import { isBrowser, now, useIsoLayoutEffect } from "./env";
 import { MotionEngine, subscribeTick, type EasingName, type Mark, type MotionItem } from "./motion";
 
 export interface UseMotionOptions {
-  /** Whether to animate (animate && !reducedMotion) */
+  /** Whether to animate now. Off with animate={false}, reduced motion, in print, and for the one render that draws a chart mounted off screen */
   enabled: boolean;
-  /** Whether the chart is on screen now. The entrance starts when it turns true */
+  /** Whether the entrance may start: the chart is measured, and on screen when animateOnView waits for that */
   active: boolean;
   /** Whether it will be visible soon (near the top or bottom of the screen). A replay received off screen is prepared at that point. Default true */
   near?: boolean;
@@ -17,12 +17,16 @@ export interface UseMotionOptions {
   duration?: number;
   /** Delay between items during data transitions (ms) */
   stagger?: number;
+  /** Longest time an entrance may take (ms). A longer one goes faster. No limit by default */
+  limit?: number;
+  /** There are no rows. The first ones to arrive (a finished request) get an entrance, as if they had been there from the start */
+  empty?: boolean;
 }
 
 export interface MotionState<M> {
   items: MotionItem<M>[];
   get: (key: string) => number[] | undefined;
-  /** Time since the entrance started (ms). Infinity when it has finished or is off */
+  /** Time since the entrance started (ms, in the pace of a sped-up entrance). Infinity when it has finished or is off */
   elapsed: number;
   /** During the entrance, goes from 0 to 1 over len (ms) starting at delay (ms). 1 once finished */
   fade: (delay: number, len?: number) => number;
@@ -59,7 +63,7 @@ function uniqueMarkKeys<M>(marks: Mark<M>[]): Mark<M>[] {
 export function useMotion<M>(input: Mark<M>[], opts: UseMotionOptions): MotionState<M> {
   // The same marks array must yield the same result array, or the "did it change" check below goes wrong
   const marks = useMemo(() => uniqueMarkKeys(input), [input]);
-  const { enabled, active, near = true, replayKey, dataKey, easing = "spring", duration = 900, stagger = 0 } = opts;
+  const { enabled, active, near = true, replayKey, dataKey, easing = "spring", duration = 900, stagger = 0, limit, empty = false } = opts;
   const engineRef = useRef<MotionEngine<M> | null>(null);
   const phase = useRef<Phase>("init");
   const lastMarks = useRef<Mark<M>[] | null>(null);
@@ -68,6 +72,7 @@ export function useMotion<M>(input: Mark<M>[], opts: UseMotionOptions): MotionSt
   // Charts far from the screen postpone their replay (on a replay-all, only visible charts do any work)
   const pendingReplay = useRef(false);
   const generation = useRef(0);
+  const wasEmpty = useRef(empty);
   const [, setFrame] = useState(0);
   const unsub = useRef<(() => void) | null>(null);
   const alive = useRef(true);
@@ -80,6 +85,18 @@ export function useMotion<M>(input: Mark<M>[], opts: UseMotionOptions): MotionSt
   }
   const engine = engineRef.current;
   engine.configure(easing, duration);
+
+  // The first rows go back to the start of the entrance. The effect below starts it, so a chart that renders twice before it commits (barRace picks its frame) still gets one entrance
+  if (wasEmpty.current && !empty && enabled && phase.current !== "init") phase.current = "idle";
+  wasEmpty.current = empty;
+
+  // Motion went off before the entrance started: this render already draws the final state
+  if (!enabled && phase.current === "idle") {
+    engine.snap(marks);
+    phase.current = "done";
+    lastMarks.current = marks;
+    lastData.current = dataKey;
+  }
 
   if (lastMarks.current !== marks) {
     const p = phase.current;
@@ -139,17 +156,15 @@ export function useMotion<M>(input: Mark<M>[], opts: UseMotionOptions): MotionSt
     // Only when near turns true
   }, [near, enabled]);
 
+  // phase is a ref, so this looks at it after every commit. It leaves "idle" the first time, so setFrame runs once per entrance
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (enabled && active && phase.current === "idle") {
-      engine.start(now());
+      engine.start(now(), limit);
       generation.current += 1;
       phase.current = "running";
-      ensureTicking();
       setFrame((f) => f + 1);
     }
-  }, [enabled, active, replayKey, engine, ensureTicking]);
-
-  useEffect(() => {
     if (engine.animating) ensureTicking();
   });
 

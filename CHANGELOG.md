@@ -4,6 +4,26 @@ Changes to `ztd-charts`, `ztd-charts-cli` and `ztd-charts-mcp`, newest first. Th
 
 ## Unreleased
 
+## 0.14.1 (2026-12-30)
+
+### Changed
+- Charts below the fold are drawn as soon as the page loads, so full-page screenshots, PDFs and embeds have no blank charts. `animateOnView` is now `false` by default; set `animateOnView` (or `"animateOnView": true` in a spec) to keep a chart empty until the reader scrolls to it, as before.
+- Every chart has finished drawing within 1 second of its entrance. In 0.14.0, 39 of the 47 took longer than that, up to 1.9 seconds. A `duration` or `stagger` you set is used as is.
+- Suggestions keep every row you give them. A ranking of up to 60 items comes back as horizontal bars with all of them (it used to keep the 8 largest), and a longer one says how many it shows in the card's subtitle, such as "The 8 largest of 300", or adds the rest up as one "Other" bar. This covers `suggestCharts`, `ztd-charts suggest` and the MCP server.
+- React code from the CLI and the MCP server holds every row of the data. It used to stop at 12 rows, or at 8 with no note in the spec version. The MCP server leaves a table of more than 100 rows out of the code, and a comment says how many rows go there.
+
+### Added
+- A chart whose `data` is `undefined` or `null` draws a loading state, and its entrance plays when the rows arrive. It used to throw and take the page down with it. Data of any other shape, such as an error object, draws "No data."
+- In development builds, an option name a chart does not have, a value it cannot use, or `data` that is not an array logs one warning with the closest name, such as `ztd-charts: Bar chart has no option "orientaton". Did you mean "orientation"?`. Production builds leave the check out.
+
+### Fixed
+- The development warning for a field that is not in the data also appears in Vite apps, where it stayed silent.
+- A table whose name column is called `source` or `from`, such as visits by traffic source, gets suggestions. Without a target column next to it, it got none.
+- Suggestions no longer read a sorted number column as time when another column names every row. A table of 20 or more countries sorted by income came back as a line chart; it is now bars, with a scatter plot next.
+- Printing or saving as PDF draws every chart in its final state, including charts below the fold and canvas layers, and charts no longer replay their entrance after printing.
+- Printed chart cards no longer split between pages, where the chart moved to the next page and covered the card's text. A card taller than a page still splits.
+- `ztd-charts/spec` no longer carries `"use client"`, so React Server Components can import `validateSpec` and the other spec tools as server code. The directive is only on the main entry, and the CommonJS build now carries it as a real directive (it used to come after helper code).
+
 ## 0.14.0 (2026-12-11)
 
 ### Added

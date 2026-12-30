@@ -8,6 +8,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Highlight, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { hasField, numGetter, strGetter } from "../data/accessor";
 import { byDegree, groupNames, networkGraph, networkOrder, networkSwatches, otherEnd, positions, type NetworkGraph, type NetworkSort } from "../layout/network";
 
@@ -85,6 +86,7 @@ type Part = { node: number; name: string } | { link: number; key: string };
  * The layout is a single computation, so the server and browser renders match, and the nodes have an order, so the left and right keys move between them
  */
 export function NetworkChart<T = Row>(props: NetworkChartProps<T>) {
+  props = readProps("network", props);
   const { graph, weighted } = useMemo(() => {
     const has = (k: string) => props.data.some((d) => d !== null && typeof d === "object" && hasField(d as object, k));
     const gs = strGetter(props.source ?? (has("source") ? "source" : "from"), "source");

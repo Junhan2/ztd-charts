@@ -16,6 +16,7 @@ import { useMotion } from "../core/useMotion";
 import { insideOut, stack } from "../layout/stack";
 import { XAxis, xScaleFor } from "./line";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import type { Painter } from "../theme/context";
 
 const en = {
@@ -75,6 +76,7 @@ export function streamSwatches(p: Painter, order: readonly number[], hi: Readonl
 
 /** Streamgraph: the flow and changing size of several series */
 export function StreamGraph<T = Row>(props: StreamGraphProps<T>) {
+  props = readProps("stream", props);
   const c = useChart(props, { height: (w) => Math.max(200, Math.min(290, w * 0.48)), duration: 1100, stagger: 60 });
   const { p, width: W, height: H } = c;
   const model0 = useMemo(() => prepSeries(props.data, props.x, props.y as never, props.series, { xType: props.xType, locale: c.locale, aggregate: props.aggregate, dayFirst: props.dayFirst }), [props.data, props.x, props.y, props.series, props.xType, c.locale, props.aggregate, props.dayFirst]);

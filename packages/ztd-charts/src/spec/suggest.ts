@@ -68,7 +68,9 @@ const WATERFALL_END = /^(끝|end|합계|total|closing|현재|이번)/i;
 /** Period labels: years, quarters, "3월", English month names (prefixes too, but not "Marketing") */
 const isPeriod = (s: string) => /^(\d{4}|q[1-4])$/i.test(s) || MONTH_KO.test(s) || monthOf(s) > 0;
 const TOTAL_WORD = /^(total|합계|시작|start|end|끝)$/i;
-/** Number of top items shown as bars when there are many items */
+/** Up to this many items, bars show every one. 60 rows are about 1,700px tall, so the 51 US states or five years of months still fit */
+const MAX_BARS = 60;
+/** Number of top items shown as bars when there are more than MAX_BARS */
 const TOP_N = 7;
 
 export function profileData(rows: readonly Record<string, unknown>[]): DataProfile {
@@ -117,16 +119,20 @@ function perX(rows: readonly Record<string, unknown>[], x: string, c: string): n
   return pairs.size / Math.max(1, xs.size);
 }
 
-function mk(type: string, score: number, reason: string, rows: readonly Record<string, unknown>[], encoding: Record<string, string | string[]>, options?: Record<string, unknown>): Suggestion {
+function mk(type: string, score: number, reason: string, rows: readonly Record<string, unknown>[], encoding: Record<string, string | string[]>, options?: Record<string, unknown>, subtitle?: string): Suggestion {
   const def = getChartDef(type)!;
-  return { type, name: def.name, score: Math.round(score * 100) / 100, reason, spec: { type, data: rows.slice(0, 5000) as Record<string, unknown>[], encoding, ...(options ? { options } : {}), card: { title: def.name, level: def.level } } };
+  return { type, name: def.name, score: Math.round(score * 100) / 100, reason, spec: { type, data: rows as Record<string, unknown>[], encoding, ...(options ? { options } : {}), card: { title: def.name, ...(subtitle ? { subtitle } : {}), level: def.level } } };
 }
 
 /**
- * With many items (more than 12 distinct names), the top 7 as horizontal bars. When the rest sum to less than the largest bar, they are added as one "Other" row;
- * when larger, the bars would flatten, so only the top 8 are kept and the rest dropped. The spec data is those 8 rows (within the 8 rows MCP shows)
+ * Many items (more than 12 distinct names) as horizontal bars, largest first. Up to MAX_BARS, every item is drawn.
+ * With more, the 7 largest are drawn and the rest are added up as one "Other" row. When the rest sum to more than the largest bar, that row would flatten the others,
+ * so the 8 largest are drawn and the card says how many there are in all. The shortened data is 8 rows, so the 8 rows MCP shows are all of it
  */
-function topBars(rows: readonly Record<string, unknown>[], label: string, value: string, t: (en: string, ko: string) => string): Suggestion {
+function rankedBars(rows: readonly Record<string, unknown>[], label: string, value: string, t: (en: string, ko: string) => string): Suggestion {
+  const n = rows.length;
+  if (n <= MAX_BARS)
+    return mk("bar", 0.88, t(`${n} items: horizontal bars, largest first, keep every name and value readable`, `항목이 ${n}개라 큰 값부터 가로 막대로 놓아 이름과 값을 모두 읽을 수 있어요`), rows, { x: label, y: value }, { orientation: "horizontal", sort: true });
   const ranked = rows.map((r) => ({ name: r[label], v: toNumber(r[value]) })).filter((x) => Number.isFinite(x.v)).sort((a, b) => b.v - a.v);
   const restSum = ranked.slice(TOP_N).reduce((a, x) => a + x.v, 0);
   const withOther = ranked.length > TOP_N && restSum <= ranked[0].v;
@@ -135,9 +141,9 @@ function topBars(rows: readonly Record<string, unknown>[], label: string, value:
   const data = shown.map((x) => ({ [label]: x.name, [value]: x.v }));
   if (withOther) data.push({ [label]: t(`Other (${left})`, `기타 ${left}개`), [value]: restSum });
   const reason = withOther
-    ? t(`${ranked.length} items are too many to compare at once, so the bars show the ${TOP_N} largest and add up the other ${left} as "Other"`, `항목이 ${ranked.length}개라 한 번에 비교하기 어려워서 큰 ${TOP_N}개만 막대로 보여 줘요. 나머지 ${left}개는 "기타"로 더했어요`)
-    : t(`${ranked.length} items are too many to compare at once, so the bars show the ${shown.length} largest. The other ${left} are left out`, `항목이 ${ranked.length}개라 한 번에 비교하기 어려워서 큰 ${shown.length}개만 막대로 보여 줘요. 나머지 ${left}개는 뺐어요`);
-  return mk("bar", 0.88, reason, data, { x: label, y: value }, { orientation: "horizontal" });
+    ? t(`${n} items are too many to compare at once, so the bars show the ${TOP_N} largest and add up the other ${left} as "Other"`, `항목이 ${n}개라 한 번에 비교하기 어려워서 큰 ${TOP_N}개만 막대로 보여 줘요. 나머지 ${left}개는 "기타"로 더했어요`)
+    : t(`${n} items are too many to compare at once, so the bars show the ${shown.length} largest, and the card says so`, `항목이 ${n}개라 한 번에 비교하기 어려워서 큰 ${shown.length}개만 막대로 보여 줘요. 카드에도 그렇게 적어요`);
+  return mk("bar", 0.88, reason, data, { x: label, y: value }, { orientation: "horizontal" }, withOther ? undefined : t(`The ${shown.length} largest of ${n}`, `${n}개 중 큰 ${shown.length}개`));
 }
 
 /** One suggestion's chart name and card title in that language. A Korean spec also gets options.locale "ko-KR" */
@@ -161,8 +167,9 @@ export function suggestCharts(rows: readonly Record<string, unknown>[], opts: { 
   // Value columns with fewer empty cells first
   const numsAll = cols.filter((c) => c.kind === "number" && !RANK_RE.test(c.name)).sort((a, b) => a.nulls - b.nulls);
   const ranksC = cols.filter((c) => c.kind === "number" && RANK_RE.test(c.name));
-  // With no date column and two or more value columns, a numeric column that never decreases and has all different values (20+ rows, not an identifier name) is a time-step x
-  const seq = cols.some((c) => c.kind === "date") || numsAll.length < 2 || n < 20 ? undefined : numsAll.find((c) => c.sorted && c.unique && !ID_NAME.test(c.name));
+  // With no date column and two or more value columns, a numeric column that never decreases and has all different values (20+ rows, not an identifier name) is a time-step x.
+  // Not when a column names every row: then the rows are items that someone sorted by that number
+  const seq = cols.some((c) => c.kind === "date" || (c.kind === "category" && c.unique)) || numsAll.length < 2 || n < 20 ? undefined : numsAll.find((c) => c.sorted && c.unique && !ID_NAME.test(c.name));
   const dates = seq ? [seq] : cols.filter((c) => c.kind === "date");
   const nums = numsAll.filter((c) => c !== seq);
   const cats = cols.filter((c) => c.kind === "category");
@@ -170,9 +177,10 @@ export function suggestCharts(rows: readonly Record<string, unknown>[], opts: { 
   const v0 = nums[0];
   if (!n || !cols.length) return { profile, suggestions: [] };
 
-  // Flow: source/target
-  const src = cats.find((c) => SOURCE_RE.test(c.name));
-  const dst = cats.find((c) => TARGET_RE.test(c.name));
+  // Flow: a source column and a target column. One without the other (traffic source, send to) is an ordinary category
+  const from = cats.find((c) => SOURCE_RE.test(c.name));
+  const dst = from && cats.find((c) => TARGET_RE.test(c.name));
+  const src = dst && from;
   if (src && dst && v0) {
     const pairs = new Set(rows.map((r) => `${r[src.name]}>${r[dst.name]}`));
     const reciprocal = rows.some((r) => pairs.has(`${r[dst.name]}>${r[src.name]}`));
@@ -313,7 +321,7 @@ export function suggestCharts(rows: readonly Record<string, unknown>[], opts: { 
         if (k <= 3) out.push(mk("waffle", 0.75, t("A waffle chart shows it in 100 cells, like a head count", "와플 차트로 100칸 중 몇 칸인지 사람 수처럼 보여 줘요"), rows, { label: cat.name, value: v0.name }));
       }
       if (allPos && k >= 5 && k <= 7) out.push(mk("donut", 0.7, t("A few more items, but a donut chart can still show the shares", "항목이 조금 많지만 도넛 차트로 비중을 볼 수 있어요"), rows, { label: cat.name, value: v0.name }));
-      if (k > 12 && cat.unique) out.push(topBars(rows, cat.name, v0.name, t));
+      if (k > 12 && cat.unique) out.push(rankedBars(rows, cat.name, v0.name, t));
       else out.push(mk("bar", k <= 12 ? 0.85 : 0.7, t("A bar chart compares sizes across categories most accurately", "막대 차트로 범주끼리 크기를 가장 정확하게 비교해요"), rows, { x: cat.name, y: v0.name }, k > 8 ? { orientation: "horizontal", sort: true } : undefined));
       if (k >= 6 && k <= 20) out.push(mk("lollipop", 0.82, t("Many items, so a lollipop chart stays light", "항목이 많아도 롤리팝 차트는 가볍게 보여요"), rows, { label: cat.name, value: v0.name }));
       if (allPos && k >= 6 && top20 >= 0.5) out.push(mk("pareto", 0.86, t(`The top 20% make up ${Math.round(top20 * 100)}%, so a Pareto chart shows the concentration`, `상위 20%가 ${Math.round(top20 * 100)}%를 차지해서 파레토 차트로 집중도를 보여 줘요`), rows, { label: cat.name, value: v0.name }));

@@ -11,6 +11,7 @@ import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter, uniq } from "../data/accessor";
 import { chordLayout, ribbonPath, type Chord } from "../layout/chord";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Chord diagram",
@@ -37,6 +38,7 @@ export interface ChordChartProps<T = Row> extends Omit<BaseChartProps<T>, "highl
 
 /** Chord diagram: flows exchanged between groups */
 export function ChordChart<T = Row>(props: ChordChartProps<T>) {
+  props = readProps("chord", props);
   const c = useChart(props, { height: (w) => Math.max(240, Math.min(340, w * 0.7)), duration: 1000 });
   const { p, width: W, height: H } = c;
 

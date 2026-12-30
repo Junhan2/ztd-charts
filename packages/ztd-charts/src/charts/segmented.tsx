@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = { kind: "Segmented bar", share: "Share", total: "Total" };
 const MSG: Record<ChartLang, typeof en> = { en, ko: { kind: "비율 막대", share: "비중", total: "합계" } };
@@ -49,6 +50,7 @@ function listColumns(width: number, n: number): number {
 
 /** Segmented bar: one whole split into segments by each item's share. Only the one highlighted item is colored */
 export function SegmentedBar<T = Row>(props: SegmentedBarProps<T>) {
+  props = readProps("segmented", props);
   const tall = props.variant !== "thin";
   const barH = tall ? 28 : 8;
   const withList = props.list !== false;

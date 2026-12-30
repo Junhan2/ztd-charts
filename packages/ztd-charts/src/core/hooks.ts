@@ -29,6 +29,12 @@ export function isShown(e: Pick<IntersectionObserverEntry, "isIntersecting" | "i
  */
 export const CHART_VIEW = { threshold: 0.25, enoughPx: 96, rootMargin: "0px" } as const;
 
+/** Whether the element lies wholly outside the window. One without a size (inside a closed tab) has no place yet, so it does not count */
+export function isOffScreen(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  return r.height > 0 && (r.top >= window.innerHeight || r.bottom <= 0 || r.left >= window.innerWidth || r.right <= 0);
+}
+
 /** Whether the element has entered the screen at least once */
 export function useInView<T extends Element>(el: T | null, options: UseInViewOptions = {}): boolean {
   const { threshold = 0.25, enabled = true, rootMargin = "0px 0px -8% 0px" } = options;
@@ -58,9 +64,10 @@ export function useInView<T extends Element>(el: T | null, options: UseInViewOpt
 /**
  * Keeps tracking whether the element is visible now (visible, by CHART_VIEW) and whether it soon will be (near, within 240px above or below).
  * near is used to hold off the replay of an off-screen chart and prepare it just before it enters.
+ * Without watch, visible is always true and not tracked: a chart that does not read it is not drawn again each time it enters or leaves the screen
  */
-export function useViewport<T extends Element>(el: T | null, enabled = true): { visible: boolean; near: boolean } {
-  const [state, setState] = useState({ visible: !enabled, near: !enabled });
+export function useViewport<T extends Element>(el: T | null, enabled = true, watch = true): { visible: boolean; near: boolean } {
+  const [state, setState] = useState({ visible: !enabled || !watch, near: !enabled });
   useEffect(() => {
     if (!enabled) {
       setState({ visible: true, near: true });
@@ -71,7 +78,7 @@ export function useViewport<T extends Element>(el: T | null, enabled = true): { 
       setState({ visible: true, near: true });
       return undefined;
     }
-    const vis = new IntersectionObserver(
+    const vis = !watch ? null : new IntersectionObserver(
       (entries) => {
         // For a chart several times larger than the screen, 25% is never visible at once
         const on = isShown(entries[entries.length - 1], CHART_VIEW.threshold, CHART_VIEW.enoughPx);
@@ -86,13 +93,13 @@ export function useViewport<T extends Element>(el: T | null, enabled = true): { 
       },
       { threshold: 0, rootMargin: "240px 0px 240px 0px" },
     );
-    vis.observe(el);
+    vis?.observe(el);
     near.observe(el);
     return () => {
-      vis.disconnect();
+      vis?.disconnect();
       near.disconnect();
     };
-  }, [el, enabled]);
+  }, [el, enabled, watch]);
   return state;
 }
 
@@ -167,6 +174,40 @@ export function useReducedMotion(pref: "auto" | boolean | undefined = "auto"): b
   if (pref === true) return true;
   if (pref === false) return false;
   return os;
+}
+
+/** Whether the page is being printed. One set of listeners, added with the first chart and kept, serves every chart on the page */
+let printing = false;
+let watching = false;
+const printSubs = new Set<() => void>();
+
+/**
+ * Listens to beforeprint/afterprint and to the print media query, since browsers differ in which of them they fire.
+ * React applies a store change as a synchronous update, so charts redraw before the browser lays the page out for print
+ */
+function subscribePrinting(fn: () => void): () => void {
+  if (!watching && isBrowser) {
+    watching = true;
+    const set = (e: Event) => {
+      const on = e.type === "beforeprint" || (e as MediaQueryListEvent).matches === true;
+      if (on === printing) return;
+      printing = on;
+      printSubs.forEach((f) => f());
+    };
+    window.addEventListener("beforeprint", set);
+    window.addEventListener("afterprint", set);
+    if (typeof window.matchMedia === "function") window.matchMedia("print").addEventListener?.("change", set);
+  }
+  printSubs.add(fn);
+  return () => void printSubs.delete(fn);
+}
+
+const isPrinting = () => printing;
+const notPrinting = () => false;
+
+/** true while the page is printed or saved as PDF. Charts then turn motion off as with reduced motion, so the ones still waiting below the fold print in their final state */
+export function usePrinting(): boolean {
+  return useSyncExternalStore(subscribePrinting, isPrinting, notPrinting);
 }
 
 /** Counter for the replay button */

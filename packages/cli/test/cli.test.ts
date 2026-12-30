@@ -80,7 +80,7 @@ afterAll(() => server?.close());
 
 describe("ztd-charts CLI", () => {
   it("--version, help (English by default, Korean with --locale ko)", async () => {
-    expect((await run("--version")).out.trim()).toBe("0.14.0");
+    expect((await run("--version")).out.trim()).toBe("0.14.1");
     expect((await run("help")).out).toContain("ztd-charts render");
     expect((await run("help")).out).toContain("--locale <code>");
     expect((await run("--locale", "ko", "help")).out).toContain("사용법");
@@ -338,6 +338,22 @@ describe("CLI API", () => {
     expect(tree).toContain('<Tree data={data} label="l" group="g" rootLabel={"\\"/><b onClick={alert(4)}>"} collapsed={["A\\"} onLoad={alert(5)"]} />');
     // The line over bars is a channel too, so it passes through as is
     expect(reactSnippet({ type: "bar", data: [{ m: "1월", 올해: 1, 작년: 2 }], encoding: { x: "m", y: "올해", line: "작년" } })).toContain('line="작년"');
+  });
+  it("snippets carry every row, or none and a comment with the count", () => {
+    const data = Array.from({ length: 30 }, (_, i) => ({ city: `City ${i + 1}`, stores: i * 10 }));
+    const spec = { type: "bar", data, encoding: { x: "city", y: "stores" } };
+    for (const make of [reactSnippet, specSnippet]) {
+      const code = make(spec);
+      const rows = /const data = (\[[^\]]*\]);/.exec(code)![1].replace(/,\s*\]$/, "]");
+      expect(JSON.parse(rows), make.name).toEqual(data);
+      const bare = make(spec, { inlineData: false });
+      expect(bare, make.name).not.toContain("City");
+      expect(bare, make.name).toContain("// data: an array of objects with all 30 rows");
+      expect(make(spec, { inlineData: false, locale: "ko" }), make.name).toContain("// data: 전체 30행을 담은 객체 배열");
+    }
+    expect(specSnippet(spec)).toContain('const spec: ChartSpec = {\n  data,\n  "type": "bar",');
+    // Data the chart loads itself stays in the spec
+    expect(specSnippet({ ...spec, data: { url: "https://example.com/cities.csv" } })).toContain('"url": "https://example.com/cities.csv"');
   });
   it("render draws all 47 charts as PNG", async () => {
     for (const c of CHARTS) {

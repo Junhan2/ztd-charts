@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import type { ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Dumbbell chart",
@@ -50,6 +51,7 @@ interface Bell<T> {
 
 /** Dumbbell chart: the gap between two values per item (before and after, target and actual) */
 export function DumbbellChart<T = Row>(props: DumbbellChartProps<T>) {
+  props = readProps("dumbbell", props);
   const n0 = props.data.length;
   const c = useChart(props, { height: () => Math.max(150, Math.min(360, n0 * 30 + 44)), duration: 800, stagger: 70 });
   const { p, width: W, height: H } = c;

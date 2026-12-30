@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useRef } from "react";
 import { darkTheme } from "../theme/tokens";
 
-/** CSS holding only the rules inline styles cannot express (focus ring, transitions, reduced motion). Without the variables, it uses the default (dark) theme values */
+/**
+ * CSS holding only the rules inline styles cannot express (focus ring, transitions, reduced motion, print). Without the variables, it uses the default (dark) theme values.
+ * In print a card stays on one page: a chart cannot split across pages, so in a split card it moved to the next page and covered the card's own text. A card taller than a page still splits
+ */
 export const baseCss = `
 .ztd-root{position:relative;-webkit-tap-highlight-color:transparent}
 .ztd-root:focus{outline:none}
@@ -23,25 +26,32 @@ export const baseCss = `
 @keyframes ztd-pulse{0%,100%{opacity:.55}50%{opacity:1}}
 .ztd-skeleton{animation:ztd-pulse 1.4s ease-in-out infinite}
 @media (prefers-reduced-motion: reduce){.ztd-skeleton{animation:none}}
+@media print{.ztd-root *,.ztd-skeleton{transition:none!important;animation:none!important}.ztd-card{break-inside:avoid;page-break-inside:avoid}}
 `;
+
+/** Bar heights of the loading state (shares of the height), in ChartState and in a chart whose rows have not arrived */
+export const SKELETON = [0.55, 0.8, 0.4, 0.95, 0.65, 0.75, 0.5];
 
 /**
  * Charts with very many cells (waffle, calendar) run their entrance as a CSS animation, so React does no work per frame.
- * With fill-mode backwards, the opacity attribute (hover dimming) applies as is once it ends. The "spike" keyframes are written by the symbol map, the only chart that uses them
+ * With fill-mode backwards, the opacity attribute (hover dimming) applies as is once it ends. The "spike" keyframes are written by the symbol map, the only chart that uses them.
+ * rate (entranceRate) speeds up the whole entrance, delays and durations alike
  */
-export function cssEntrance(enabled: boolean, waiting: boolean, kind: "pop" | "fade" | "spike", delay: number, duration: number): Record<string, string | number> | undefined {
+export function cssEntrance(enabled: boolean, waiting: boolean, kind: "pop" | "fade" | "spike", delay: number, duration: number, rate = 1): Record<string, string | number> | undefined {
   if (!enabled) return undefined;
   if (waiting) return { opacity: 0 };
-  return { animation: `ztd-${kind} ${Math.round(duration)}ms cubic-bezier(.22,.9,.3,1) ${Math.round(delay)}ms backwards` };
+  return { animation: `ztd-${kind} ${Math.round(duration / rate)}ms cubic-bezier(.22,.9,.3,1) ${Math.round(delay / rate)}ms backwards` };
 }
 
 /**
  * Whether to turn on cssEntrance. Entrance styles absent from the server HTML are not added before hydration.
- * A chart first drawn without motion (interactive HTML taking over a server drawing, reduced motion) runs its entrance only on replay
+ * An entrance drawn without motion (interactive HTML taking over a server drawing, reduced motion, printing) stays drawn when motion comes back: only a later entrance (replay) runs the animation
  */
 export function useCssEntrance(c: { motion: { enabled: boolean }; hydrated: boolean }, m: { waiting: boolean; generation: number }): boolean {
-  const [startedOff] = useState(!c.motion.enabled);
-  return c.motion.enabled && c.hydrated && (!startedOff || m.waiting || m.generation > 0);
+  // The entrance count when motion was last off, -1 when it never was
+  const offAt = useRef(-1);
+  if (!c.motion.enabled) offAt.current = m.generation;
+  return c.motion.enabled && c.hydrated && (m.waiting || m.generation > offAt.current);
 }
 
 let injected = false;

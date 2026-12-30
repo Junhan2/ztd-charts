@@ -14,6 +14,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { numGetter, strGetter } from "../data/accessor";
 import { langOf, plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 import { useChartLocale, type Painter } from "../theme/context";
 
 const en = {
@@ -490,11 +491,13 @@ function sliceText<T>(s: Slice<T>, mode: string, fv: (v: number) => string, pct:
 
 /** Pie chart: shares of 2 to 4 items */
 export function PieChart<T = Row>(props: PieChartProps<T>) {
+  props = readProps("pie", props);
   return <PieBase {...props} inner={0} />;
 }
 
 /** Donut chart: a share chart with the total in the center */
 export function DonutChart<T = Row>(props: DonutChartProps<T>) {
+  props = readProps("donut", props);
   const inner = Math.max(0.2, Math.min(0.9, props.innerRadius ?? 0.62));
   return <PieBase {...props} inner={inner} />;
 }

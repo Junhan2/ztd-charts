@@ -11,6 +11,7 @@ import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
 import { buildTree, leaves, partitionAngles, sortTree, treeHeight, type Arc } from "../layout/hierarchy";
 import { plural, type ChartLang } from "../core/i18n";
+import { readProps } from "../core/readProps";
 
 const en = {
   kind: "Sunburst",
@@ -75,6 +76,7 @@ function labelRoom(r0: number, r1: number, a0: number, a1: number, h: number, pa
 
 /** Sunburst: a hierarchy drawn as rings. Inner rings are higher levels */
 export function SunburstChart<T = Row>(props: SunburstChartProps<T>) {
+  props = readProps("sunburst", props);
   const c = useChart(props, { height: (w) => Math.max(200, Math.min(270, w * 0.62)), duration: 900 });
   const { p, width: W, height: H } = c;
 

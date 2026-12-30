@@ -101,10 +101,12 @@ The other tokens are those of the default dark and light themes.
 
 ## Animation and interaction
 
-- Charts enter once a quarter of the chart or 96px of it, whichever is less, is on screen (`animateOnView`), so a tall chart starts as soon as its top band shows. All charts share one requestAnimationFrame loop.
+- A chart on screen plays its entrance as it mounts, and the whole entrance is over within 1 second unless you set `duration` or `stagger`. A chart that mounts off screen is drawn at once, so nothing is blank in a picture of the whole page. All charts share one requestAnimationFrame loop.
+- `animateOnView` makes charts wait for their turn instead, for pages where they should appear one by one: each enters once a quarter of it or 96px, whichever is less, is on screen, and is blank until then.
 - `easing`: `"spring"` (default, critically damped so it never overshoots), `"easeOut"`, `"easeInOut"`, `"linear"`.
 - A new `replayKey` or the card's replay button starts over. When data changes, new items enter, removed items fold away, and the rest move on from where they are.
 - Follows the OS reduced motion setting. `reducedMotion={true}` always turns motion off, `false` always keeps it on.
+- Printing or saving as PDF draws every chart in its final state, including charts below the fold that have not entered yet, and nothing replays after. A card that fits on one page is not split between pages.
 - On hover, a tooltip appears and the rest fades. On touch, a tap shows the value and keeps it until you tap outside.
 - Range selection (`brush`): on line, area and candlestick, drag with the mouse to mark the change and the high and low in that range. `brush="zoom"` zooms into the range, and "Show all" at the top right (or Escape) goes back. On the keyboard, widen with Shift+arrows and confirm with Enter. Get the range with `onBrush({ from, to, fromLabel, toLabel })`.
 

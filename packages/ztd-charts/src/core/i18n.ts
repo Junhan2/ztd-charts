@@ -27,6 +27,8 @@ export const en = {
   value: "Value",
   /** Screen reader description when there is no data */
   empty: "No data.",
+  /** Screen reader description while the data has not arrived */
+  loading: "Loading.",
 };
 
 export type ChartMessages = typeof en;
@@ -37,4 +39,5 @@ export const ko: ChartMessages = {
   more: (n) => `외 ${n}개`,
   value: "값",
   empty: "데이터가 없어요.",
+  loading: "불러오는 중이에요.",
 };

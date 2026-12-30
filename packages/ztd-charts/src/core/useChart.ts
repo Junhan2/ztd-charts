@@ -1,16 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChartLocale, useChartTheme, type Painter } from "../theme/context";
 import { dataSignature } from "../data/parse";
 import { formatPercent, makeFormatter, withUnit, type FormatName, type ValueFormatter } from "./format";
 import { en, ko, langOf, type ChartLang, type ChartMessages } from "./i18n";
-import { useHydrated, useMeasuredNode, useReducedMotion, useViewport } from "./hooks";
+import { isOffScreen, useHydrated, useLatest, useMeasuredNode, usePrinting, useReducedMotion, useViewport } from "./hooks";
+import { ENTRANCE_MS } from "./motion";
 import type { UseMotionOptions } from "./useMotion";
 import type { BaseChartProps, ChartEvent } from "./types";
 import { isBrowser } from "./env";
-import { closest } from "./closest";
-import { missingField } from "../data/accessor";
-import { columnsOf } from "../components/download";
 import { useReplayKey } from "../components/replay";
+import { PENDING_ROWS } from "./readProps";
 
 export interface ChartSetupDefaults {
   height: number | ((width: number) => number);
@@ -19,36 +18,8 @@ export interface ChartSetupDefaults {
   format?: FormatName;
   /** Width for SSR and before measurement */
   ssrWidth?: number;
-  /** Props named like a data field that hold plain text in this chart (the gauge's label), which the field-name check skips */
-  notFields?: readonly string[];
-}
-
-/** Props that name a data field (string accessors) in the charts. A chart where one of them holds plain text lists it in notFields */
-export const FIELD_PROPS = ["x", "y", "label", "value", "series", "group", "size", "source", "target", "axis", "open", "high", "low", "close", "volume", "start", "end", "lower", "upper", "x0", "x1", "count", "frame", "region", "lat", "lon", "rank", "period", "cohort", "date", "status", "type", "id", "parent", "valueKey", "targetKey"];
-/** Field-name warnings already shown, so each one shows once */
-const warnedFields = new Set<string>();
-
-/**
- * Development builds only: a field name that is not in the data gives an empty or collapsed chart and no error, so the console names it once,
- * with the nearest field, as validateSpec does for a spec. Like validateSpec, it reads the first 200 rows: a field counts as present when one of them has it.
- * Nested data (rows with children) keeps its values in the children, so it is not checked
- */
-function warnMissingFields(props: Record<string, unknown>, skip: readonly string[] = []): void {
-  const rows = Array.isArray(props.data) ? (props.data as Record<string, unknown>[]) : [];
-  const first = rows.find((d) => !!d && typeof d === "object");
-  if (!first || Array.isArray(first[typeof props.children === "string" ? props.children : "children"])) return;
-  const keys = columnsOf(rows);
-  for (const name of FIELD_PROPS) {
-    if (skip.includes(name)) continue;
-    for (const f of [props[name]].flat()) {
-      if (typeof f !== "string" || !missingField(f, f, rows)) continue;
-      const near = closest(f, keys);
-      const text = `ztd-charts: the ${name} field "${f}" is not in the data.${near ? ` Did you mean "${near}"?` : ""} Fields: ${keys.join(", ")}`;
-      if (warnedFields.has(text)) continue;
-      warnedFields.add(text);
-      console.warn(text);
-    }
-  }
+  /** The chart reads onScreen (it keeps moving after its entrance) */
+  onScreen?: boolean;
 }
 
 /** "sync" is a position pointed at in another chart linked by the same syncId (the tooltip shows only on the chart being pointed at) */
@@ -67,10 +38,14 @@ export interface ChartCtx<T> {
    */
   pending: boolean;
   node: HTMLDivElement | null;
+  /** The rows have not arrived yet (data is undefined or null). ChartFrame draws its loading state */
+  loading: boolean;
   /** true after the server HTML is hydrated (or when drawing directly in the browser). Switch to canvas based on this so the first render matches the server */
   hydrated: boolean;
   ref: (el: HTMLDivElement | null) => void;
   motion: UseMotionOptions;
+  /** The chart is on screen now. For work that goes on as long as it is seen (playback, live data) */
+  onScreen: boolean;
   /** Value plus unit */
   fv: ValueFormatter;
   /** Value only */
@@ -106,17 +81,36 @@ export interface ChartCtx<T> {
 /** Setup hook every chart calls first */
 // highlight takes a different form in each chart (rows, names, nodes), so it is not read here
 export function useChart<T>(props: Omit<BaseChartProps<T>, "highlight">, defaults: ChartSetupDefaults): ChartCtx<T> {
-  // Bundlers drop this in production builds. The typeof check keeps it safe where there is no process (the standalone bundle in a browser)
-  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") warnMissingFields(props as unknown as Record<string, unknown>, defaults.notFields);
   const p = useChartTheme(props.theme);
-  const [node, ref, measuredW] = useMeasuredNode<HTMLDivElement>(props.width);
+  const [node, measure, measuredW] = useMeasuredNode<HTMLDivElement>(props.width);
   const hydrated = useHydrated();
   const width = props.width ?? (measuredW || defaults.ssrWidth || 480);
   const h = typeof defaults.height === "function" ? defaults.height(width) : defaults.height;
   const height = props.height ?? h;
   const reduced = useReducedMotion(props.reducedMotion ?? "auto");
-  const enabled = props.animate !== false && !reduced && isBrowser;
-  const view = useViewport(node, props.animateOnView !== false && enabled);
+  const animated = props.animate !== false && !reduced && isBrowser;
+  const waits = props.animateOnView === true;
+  const view = useViewport(node, animated, waits || defaults.onScreen === true);
+  // Printing takes the reduced-motion path: entrances that have not run (charts below the fold) and ones still running jump to the end, and nothing replays after
+  const printing = usePrinting();
+  // A chart that mounts off screen takes the same path for one render, so nothing below the fold is blank in a printout or a picture of the whole page. animateOnView makes it wait for its turn instead.
+  // measure draws the chart again, so refs are enough. Asked once: a new width prop attaches the element again
+  const early = useLatest(animated && !waits);
+  const placed = useRef(false);
+  const skip = useRef(false);
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      measure(el);
+      if (el && !placed.current) skip.current = early.current && isOffScreen(el);
+      placed.current ||= !!el;
+    },
+    [measure, early],
+  );
+  const skipping = skip.current;
+  useEffect(() => {
+    if (skipping) skip.current = false;
+  });
+  const enabled = animated && !printing && !skipping;
   const locale = useChartLocale(props.locale);
   const lang = langOf(locale);
   const fmt = useMemo(() => makeFormatter(props.format, locale, defaults.format), [props.format, locale, defaults.format]);
@@ -168,13 +162,15 @@ export function useChart<T>(props: Omit<BaseChartProps<T>, "highlight">, default
   const measured = props.width !== undefined || (measuredW ?? 0) > 0;
   const motion: UseMotionOptions = {
     enabled,
-    active: view.visible && measured,
+    active: measured && (view.visible || !waits),
     near: view.near,
     replayKey,
     dataKey: sig,
     easing: props.easing ?? "spring",
     duration: props.duration ?? defaults.duration ?? 900,
     stagger: props.stagger ?? defaults.stagger ?? 0,
+    limit: props.duration === undefined && props.stagger === undefined ? ENTRANCE_MS : undefined,
+    empty: !props.data.length,
   };
 
   const dim = useCallback((i: number, base = 1) => (active === null || active === i ? base : base * 0.38), [active]);
@@ -186,10 +182,12 @@ export function useChart<T>(props: Omit<BaseChartProps<T>, "highlight">, default
     measured,
     responsive: props.width === undefined,
     pending: isBrowser && hydrated && props.width === undefined && measuredW === null,
+    loading: props.data === PENDING_ROWS,
     node,
     hydrated,
     ref,
     motion,
+    onScreen: measured && view.visible,
     fv,
     fmt,
     pct,

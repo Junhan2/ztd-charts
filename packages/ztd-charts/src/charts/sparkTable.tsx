@@ -14,6 +14,7 @@ import { textWidth, truncate } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { numGetter } from "../data/accessor";
 import { lttb } from "../data/parse";
 import { useChartLocale } from "../theme/context";
@@ -112,6 +113,7 @@ interface SparkRow<T> {
  * Every row shares one period axis but has its own scale, so metrics in different units sit together. Up and down move rows, left and right move the period
  */
 export function SparkTable<T = Row>(props: SparkTableProps<T>) {
+  props = readProps("sparkTable", props);
   const locale = useChartLocale(props.locale);
   const model = useMemo(
     () => prepSeries(props.data, props.x, props.value ?? "value", props.label ?? "label", { locale, dayFirst: props.dayFirst, aggregate: props.aggregate }),

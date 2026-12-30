@@ -14,6 +14,7 @@ import { textWidth } from "../core/text";
 import type { Accessor, BaseChartProps, ChartEvent, Row, TooltipData, TooltipRow } from "../core/types";
 import { useChart } from "../core/useChart";
 import { useMotion } from "../core/useMotion";
+import { readProps } from "../core/readProps";
 import { luminance, mixHex, parseColor } from "../theme/color";
 import type { Painter } from "../theme/context";
 
@@ -483,6 +484,7 @@ function RateStrip(props: { p: Painter; rates: (number | null)[]; x: (i: number)
 
 /** Skyline: each period's stacked amount as a block on a level floor, with small outcomes in the same unit in the row in front of it */
 export function SkylineChart<T = Row>(props: SkylineChartProps<T>) {
+  props = readProps("skyline", props);
   const strip = props.frontRate === "strip" && props.front !== undefined;
   const c = useChart(props, { height: (w) => Math.max(300, Math.min(440, w * 0.58)) + (strip ? 40 : 0), duration: 800, stagger: 40 });
   const { p, width: W, height: H } = c;
